@@ -1,0 +1,601 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-bangla: 'Noto Sans Bengali', 'Nirmala UI', 'Kohinoor Bangla', 'Bangla Sangam MN', 'Vrinda', 'SolaimanLipi';
+    --font-serif: 'Plus Jakarta Sans', 'Inter', var(--font-bangla), system-ui, sans-serif;
+    --font-sans: 'Inter', var(--font-bangla), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', var(--font-bangla), ui-monospace, monospace;
+  }
+  
+  body {
+    font-family: var(--font-sans);
+    color: #2C241E;
+    background-color: #FAF8F5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+:lang(en),
+[lang="en"] {
+  font-family: var(--font-sans);
+}
+
+.font-serif-luxury {
+  font-family: var(--font-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', var(--font-bangla), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Always render Bengali text and numerals (especially ১ / U+09E7) with Noto Sans Bengali — never Hind Siliguri whose 400-600 weights clip/break ১ */
+:lang(bn),
+[lang="bn"] {
+  font-family: var(--font-bangla), 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:lang(bn) .font-serif-luxury,
+[lang="bn"] .font-serif-luxury {
+  font-family: var(--font-bangla), serif;
+  letter-spacing: normal;
+}
+
+/* Prevent fixed-width Latin monospace and tabular-nums from squishing or clipping Bangla numerals like ১ (U+09E7) */
+:lang(bn) .font-mono,
+:lang(bn) .font-mono-code,
+:lang(bn) .tabular-nums,
+:lang(bn) [style*="tabular-nums"],
+[lang="bn"] .font-mono,
+[lang="bn"] .font-mono-code,
+[lang="bn"] .tabular-nums,
+[lang="bn"] [style*="tabular-nums"],
+.font-bangla-num {
+  font-family: var(--font-bangla), sans-serif !important;
+  font-variant-numeric: normal !important;
+  font-feature-settings: "tnum" 0, "lnum" 0 !important;
+  letter-spacing: 0.015em;
+}
+
+/* Give Bangla numerals and diacritics slight vertical breathing room so leading-none never clips the top/tail of ১ */
+:lang(bn) .leading-none,
+[lang="bn"] .leading-none {
+  line-height: 1.2;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pulseSubtle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.animate-fade-in,
+.animate-fadeIn {
+  animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-pulse-subtle {
+  animation: pulseSubtle 2s ease-in-out infinite;
+}
+
+/* Subtle boutique scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #FAF8F5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #DDD3C4;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8C7A6B;
+}
+
+/* Print styling for A4/Label Barcode Tag Sheets & Universal Receipt Printers (80mm / 58mm / A4) */
+@page {
+  margin: 8mm;
+  size: A4 portrait;
+}
+
+@page thermal-receipt-80mm {
+  margin: 0;
+  size: 80mm auto;
+}
+
+@page thermal-receipt-58mm {
+  margin: 0;
+  size: 58mm auto;
+}
+
+@page thermal-receipt-a4 {
+  margin: 12mm;
+  size: A4 portrait;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* Universal Receipt Printing: 80mm POS (default), 58mm Mini Thermal, or A4/Letter Standard */
+  body.printing-thermal-receipt .app-screen-shell {
+    display: none !important;
+  }
+
+  .thermal-receipt-print-container {
+    display: none !important;
+  }
+
+  body.printing-thermal-receipt .thermal-receipt-print-container {
+    page: thermal-receipt-80mm;
+    display: block !important;
+    width: 78mm !important;
+    max-width: 80mm !important;
+    height: auto !important;
+    min-height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 2mm 2.5mm !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-weight: 600 !important;
+    font-size: 10.5px !important;
+    font-family: 'JetBrains Mono', 'Noto Sans Bengali', ui-monospace, monospace !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.printing-thermal-receipt .thermal-receipt-print-container tr,
+  body.printing-thermal-receipt .thermal-receipt-print-container .receipt-summary-block,
+  body.printing-thermal-receipt .thermal-receipt-print-container .receipt-footer-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.printing-thermal-receipt[data-receipt-paper="58mm"] .thermal-receipt-print-container {
+    page: thermal-receipt-58mm;
+    width: 56mm !important;
+    max-width: 58mm !important;
+    padding: 1.5mm 2mm !important;
+    font-size: 9.5px !important;
+    font-weight: 600 !important;
+  }
+
+  body.printing-thermal-receipt[data-receipt-paper="A4"] .thermal-receipt-print-container {
+    page: thermal-receipt-a4;
+    width: 105mm !important;
+    max-width: 120mm !important;
+    margin: 0 auto !important;
+    padding: 8mm !important;
+    border: 1px solid #d1d5db !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+  }
+
+  .tag-card-print {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-tag-sheet,
+  body.printing-tag-sheet .app-screen-shell,
+  body.printing-tag-sheet main {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print {
+    position: relative !important;
+    width: 1.5in !important;
+    height: 1in !important;
+    min-height: 1in !important;
+    max-height: 1in !important;
+    padding: 0.3mm 1mm !important;
+    gap: 0.5px !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-vertical-uid {
+    position: absolute !important;
+    right: 0.4mm !important;
+    top: 52% !important;
+    translate: none !important;
+    rotate: none !important;
+    transform: translateY(-50%) rotate(180deg) !important;
+    writing-mode: vertical-rl !important;
+    text-orientation: mixed !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+    font-size: 8.5px !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.04em !important;
+    color: #000000 !important;
+    white-space: nowrap !important;
+    pointer-events: none !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-sample-banner {
+    font-size: 5.5px !important;
+    padding: 0.5px 2px !important;
+    margin-bottom: 0 !important;
+    line-height: 1.1 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-brand {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+    font-size: 7.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.01em !important;
+    padding-left: 3px !important;
+    padding-right: 3px !important;
+    line-height: 1.02 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-name-spec {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    gap: 2px !important;
+    padding-left: 1px !important;
+    padding-right: 1px !important;
+    margin-top: 0.5px !important;
+    line-height: 1.05 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-name-spec-stacked {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin-top: 0.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-card-sample .tag-name-spec,
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-card-sample .tag-name-spec-stacked {
+    margin-top: 0.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-name {
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.06 !important;
+    color: #000000 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-spec-sep,
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-meta {
+    font-size: 8.8px !important;
+    font-weight: 700 !important;
+    line-height: 1.06 !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-name-spec .tag-meta {
+    flex-shrink: 0 !important;
+    max-width: 65% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-name {
+    font-size: 8.8px !important;
+    line-height: 1.04 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-meta {
+    font-size: 8px !important;
+    line-height: 1.04 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-barcode-wrap {
+    width: 100% !important;
+    flex-shrink: 0 !important;
+    padding: 0 !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    gap: 1.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-barcode-wrap {
+    gap: 1px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-barcode-wrap svg {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 46px !important;
+    flex-shrink: 0 !important;
+    shape-rendering: geometricPrecision !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-roll-tag .tag-barcode-wrap svg {
+    max-height: 46px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-barcode-wrap svg {
+    max-height: 38px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-card-sample .tag-barcode-wrap svg {
+    max-height: 36px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked.tag-card-sample .tag-barcode-wrap svg {
+    max-height: 30px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-uid-sku {
+    width: 100% !important;
+    flex-shrink: 0 !important;
+    gap: 0 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-uid-line {
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    line-height: 1.06 !important;
+    letter-spacing: 0.04em !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-uid-line {
+    font-size: 10px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-card-sample .tag-uid-line {
+    font-size: 9.5px !important;
+    letter-spacing: 0.025em !important;
+    color: #78350F !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked.tag-card-sample .tag-uid-line {
+    font-size: 8.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-uid-line.tag-roll-sku-line {
+    font-size: 10px !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-uid-line.tag-roll-sku-line {
+    font-size: 9.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-uid-line.tag-roll-sku-line.tag-sku-long {
+    font-size: 8.5px !important;
+    letter-spacing: 0 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-uid-line.tag-roll-sku-line.tag-sku-long {
+    font-size: 8px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-sku-line {
+    font-size: 10px !important;
+    font-weight: 800 !important;
+    line-height: 1.06 !important;
+    letter-spacing: 0.01em !important;
+    margin-top: 2px !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-sku-line {
+    font-size: 9.5px !important;
+    margin-top: 1.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-card-sample .tag-sku-line {
+    font-size: 9px !important;
+    margin-top: 1.5px !important;
+    color: #78350F !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked.tag-card-sample .tag-sku-line {
+    margin-top: 1px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-sku-line.tag-sku-long {
+    font-size: 8.5px !important;
+    letter-spacing: 0 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-sku-line.tag-sku-long {
+    font-size: 8px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-card-sample .tag-sku-line.tag-sku-long {
+    font-size: 7.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-price {
+    flex-shrink: 0 !important;
+    font-size: 14.5px !important;
+    font-weight: 800 !important;
+    line-height: 1.02 !important;
+    padding-top: 0 !important;
+    border: none !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked .tag-price {
+    font-size: 13.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"] .tag-card-print.tag-stacked.tag-card-sample .tag-price {
+    font-size: 12.5px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-card-print {
+    width: 2.2in !important;
+    min-height: 2.85in !important;
+    padding: 2.4mm 2.8mm !important;
+    gap: 4px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-name-spec,
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-name-spec-stacked {
+    margin-top: 7px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-name {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-meta {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    border: none !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-price,
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-price-amount {
+    font-size: 23px !important;
+    font-weight: 800 !important;
+    line-height: 1.12 !important;
+    border: none !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-price-label {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-barcode-wrap {
+    gap: 7px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-logo-wrap {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    padding-bottom: 2px !important;
+    margin-bottom: 2px !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-logo-img {
+    max-width: 132px !important;
+    max-height: 40px !important;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain !important;
+    display: block !important;
+    margin: 0 auto !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-uid-line {
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    line-height: 1.1 !important;
+    letter-spacing: 0.06em !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-hangtag-uid {
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.04em !important;
+    color: #000000 !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="HANGTAG"] .tag-card-print.tag-card-sample .tag-uid-line {
+    font-size: 12px !important;
+    letter-spacing: 0.03em !important;
+    color: #78350F !important;
+  }
+
+  body.printing-tag-sheet[data-printer-mode="LABEL_ROLL"] [data-testid="barcode-tag-grid"] {
+    display: block !important;
+  }
+
+  body.printing-tag-sheet[data-tag-format="COMPACT_STICKER"][data-printer-mode="LABEL_ROLL"] [data-testid="barcode-tag-grid"] {
+    page: tag-sticker-roll;
+  }
+
+  body.printing-tag-sheet[data-printer-mode="LABEL_ROLL"] .tag-card-print {
+    margin: 0 auto !important;
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+}
+
+@page tag-sticker-roll {
+  margin: 0;
+  size: 1.5in 1in;
+}
+
+@media screen {
+  .print-only,
+  .thermal-receipt-print-container {
+    display: none !important;
+  }
+}

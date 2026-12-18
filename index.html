@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (function () {
+        function ensureWritableFetch() {
+          try {
+            var desc =
+              Object.getOwnPropertyDescriptor(window, 'fetch') ||
+              (typeof Window !== 'undefined' && Window.prototype
+                ? Object.getOwnPropertyDescriptor(Window.prototype, 'fetch')
+                : undefined);
+            if (desc && desc.get && !desc.set && desc.configurable !== false) {
+              var activeFetch = window.fetch;
+              Object.defineProperty(window, 'fetch', {
+                configurable: true,
+                enumerable: true,
+                get: function () {
+                  return activeFetch;
+                },
+                set: function (nextFetch) {
+                  if (typeof nextFetch === 'function') {
+                    activeFetch = nextFetch;
+                  }
+                },
+              });
+            } else if (!desc || (desc.writable === false && desc.configurable !== false)) {
+              var currentFetch = window.fetch;
+              Object.defineProperty(window, 'fetch', {
+                configurable: true,
+                enumerable: true,
+                writable: true,
+                value: currentFetch,
+              });
+            }
+          } catch (_) {}
+        }
+        ensureWritableFetch();
+        window.addEventListener(
+          'error',
+          function (e) {
+            var msg = (e && e.message) || '';
+            var file = (e && e.filename) || '';
+            if (
+              msg.indexOf('Cannot set property fetch') !== -1 ||
+              file.indexOf('chrome-extension://') === 0
+            ) {
+              ensureWritableFetch();
+              if (e.preventDefault) e.preventDefault();
+              if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+              return true;
+            }
+          },
+          true
+        );
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Arshod Clothing - Boutique Inventory & Stock Management</title>
+    <meta name="description" content="Boutique inventory and stock management system with variant matrix generation, live camera barcode scanning, audit trails, and printable tag sheets for Arshod Clothing." />
+    
+    <!-- PWA Web App Manifest & Mobile Web Standards -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Arshod" />
+    <meta name="theme-color" content="#2C241E" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <meta property="og:title" content="Arshod Clothing - Boutique Inventory & Stock Management" />
+    <meta property="og:description" content="Boutique inventory and stock management system with variant matrix generation, live camera barcode scanning, audit trails, and printable tag sheets for Arshod Clothing." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body class="bg-[#FAF8F5] text-[#2C241E] antialiased selection:bg-[#E2D4C3] selection:text-[#1F1914]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

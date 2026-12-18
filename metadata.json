@@ -1,0 +1,6 @@
+{
+  "name": "Arshod Clothing - Inventory & Stock Management",
+  "description": "inventory and stock management system with variant matrix generation, live camera barcode scanning, audit trails, and printable tag sheets for Arshod Clothing.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

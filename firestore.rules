@@ -1,0 +1,670 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Arshod Cloth Store — Hardened RBAC & Anti-Exploitation Rules
+    // ===============================================================
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Authenticated store session (Owner Google/Email OR PIN-verified Anonymous Staff)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_.\\-]+$');
+    }
+
+    function isHiddenMasterAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'akibhasan43080@gmail.com';
+    }
+
+    function isBuiltInStoreOwner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'arshodcloth51@gmail.com';
+    }
+
+    function isValidOwnerEmailId(emailId) {
+      return emailId is string
+        && emailId.size() >= 5
+        && emailId.size() <= 128
+        && emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidOwnerAccount(data, emailId) {
+      return data.keys().hasAll(['email', 'active', 'added_at'])
+        && data.keys().hasOnly(['email', 'label', 'active', 'added_at'])
+        && data.email is string
+        && data.email == emailId
+        && data.active is bool
+        && data.added_at is int
+        && (!('label' in data) || (data.label is string && data.label.size() <= 80));
+    }
+
+    // Verified registered Store Owner — requires verified email AND active == true in owner_accounts
+    function isRegisteredOwner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/owner_accounts/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/owner_accounts/$(request.auth.token.email.lower())).data.active == true;
+    }
+
+    // Full owner/admin access granted to hidden master admin, built-in store owner, OR any verified active Owner email
+    function isOwnerAdmin() {
+      return isHiddenMasterAdmin() || isBuiltInStoreOwner() || isRegisteredOwner();
+    }
+
+    // Hash-only PIN check document must NEVER contain plaintext staff_pin
+    function isValidPinCheckDoc(data) {
+      return data.keys().hasAll(['staff_pin_hash', 'updated_at'])
+        && data.keys().hasOnly(['staff_pin_hash', 'updated_at'])
+        && data.staff_pin_hash is string
+        && data.staff_pin_hash.size() >= 10
+        && data.staff_pin_hash.size() <= 128
+        && data.staff_pin_hash.matches('^(pinh_[a-f0-9]{16,32}|pbkdf2_v1\\$[a-f0-9]{32}\\$[a-f0-9]{64})$')
+        && data.updated_at is int;
+    }
+
+    // Shared garment sizes retained across Product Matrix sessions (bounded <= 100)
+    function isValidCustomSizesDoc(data) {
+      return data.keys().hasAll(['sizes', 'updated_at'])
+        && data.keys().hasOnly(['sizes', 'is_full_list', 'updated_at'])
+        && data.sizes is list
+        && data.sizes.size() <= 100
+        && (data.sizes.size() == 0
+            || (data.sizes[0] is string && data.sizes[0].size() >= 1 && data.sizes[0].size() <= 40
+                && data.sizes[data.sizes.size() - 1] is string
+                && data.sizes[data.sizes.size() - 1].size() >= 1
+                && data.sizes[data.sizes.size() - 1].size() <= 40))
+        && (!('is_full_list' in data) || data.is_full_list is bool)
+        && data.updated_at is string
+        && data.updated_at.size() >= 1
+        && data.updated_at.size() <= 64;
+    }
+
+    // Staff POS stock updates may ONLY touch stock_quantity (and optional updated_at)
+    // and cannot alter retail price, wholesale price, SKU, or product linkage.
+    function isValidStaffVariantStockUpdate() {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changedKeys.hasOnly(['stock_quantity', 'updated_at'])
+        && request.resource.data.stock_quantity is number
+        && request.resource.data.stock_quantity >= 0
+        && request.resource.data.stock_quantity <= 100000
+        && (!('updated_at' in request.resource.data)
+            || (request.resource.data.updated_at is string && request.resource.data.updated_at.size() <= 64));
+    }
+
+    // Staff POS piece creation (during restock/return) & status updates (on sale)
+    function isValidStaffPieceCreate(pieceId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['uid', 'variant_id', 'product_id', 'sku', 'status', 'source', 'batch_id', 'created_at'])
+        && data.keys().hasOnly(['uid', 'variant_id', 'product_id', 'sku', 'status', 'source', 'batch_id', 'created_at'])
+        && data.uid is string && data.uid == pieceId && data.uid.size() >= 3 && data.uid.size() <= 64
+        && data.variant_id is string && isValidId(data.variant_id)
+        && data.product_id is string && isValidId(data.product_id)
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 80
+        && data.status == 'IN_STOCK'
+        && data.source in ['INITIAL', 'RESTOCK', 'RETURN', 'MIGRATION', 'ADJUSTMENT']
+        && data.batch_id is string && data.batch_id.size() >= 1 && data.batch_id.size() <= 80
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64;
+    }
+
+    function isValidStaffPieceUpdate() {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changedKeys.hasOnly(['status', 'sold_at', 'receipt_number', 'updated_at'])
+        && request.resource.data.status in ['IN_STOCK', 'SOLD']
+        && (!('sold_at' in request.resource.data)
+            || (request.resource.data.sold_at is string && request.resource.data.sold_at.size() <= 64))
+        && (!('receipt_number' in request.resource.data)
+            || (request.resource.data.receipt_number is string && request.resource.data.receipt_number.size() <= 64))
+        && (!('updated_at' in request.resource.data)
+            || (request.resource.data.updated_at is string && request.resource.data.updated_at.size() <= 64));
+    }
+
+    // Staff append-only inventory log validation (SALE or RESTOCK only; never ADJUSTMENT)
+    // Allows change_amount == 0 exclusively for quarantined defected garment returns
+    function isValidStaffLogCreate(logId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'variant_id', 'sku', 'change_amount', 'type', 'previous_stock', 'new_stock', 'created_at'])
+        && data.keys().hasOnly([
+          'id', 'variant_id', 'sku', 'change_amount', 'type', 'previous_stock', 'new_stock', 'created_at',
+          'product_id', 'product_name', 'size', 'color', 'unit', 'wholesale_price', 'retail_price', 'discount_amount',
+          'is_defected', 'is_return', 'is_exchange', 'exchange_credit_bdt', 'exchange_ref_receipt',
+          'exchange_counterpart_sku', 'exchanged_to_receipt', 'exchanged_to_sku', 'exchanged_to_product_name',
+          'exchanged_at', 'return_quantity', 'refund_amount_bdt', 'receipt_number', 'payment_method',
+          'paid_amount_bdt', 'due_amount_bdt', 'customer_ref', 'piece_uids', 'recorded_by', 'recorded_role', 'notes'
+        ])
+        && data.id is string && data.id == logId
+        && data.type in ['SALE', 'RESTOCK']
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 80
+        && data.variant_id is string && isValidId(data.variant_id)
+        && data.change_amount is number
+        && (data.change_amount != 0 || (data.type == 'RESTOCK' && data.is_defected == true))
+        && data.change_amount >= -1000 && data.change_amount <= 10000
+        && data.previous_stock is number && data.previous_stock >= 0 && data.previous_stock <= 1000000
+        && data.new_stock is number && data.new_stock >= 0 && data.new_stock <= 1000000
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+        && (!('product_id' in data) || (data.product_id is string && isValidId(data.product_id)))
+        && (!('product_name' in data) || (data.product_name is string && data.product_name.size() <= 160))
+        && (!('size' in data) || (data.size is string && data.size.size() <= 40))
+        && (!('color' in data) || (data.color is string && data.color.size() <= 60))
+        && (!('unit' in data) || data.unit in ['PIECE', 'GAUGE'])
+        && (!('wholesale_price' in data) || (data.wholesale_price is number && data.wholesale_price >= 0 && data.wholesale_price <= 1000000))
+        && (!('retail_price' in data) || (data.retail_price is number && data.retail_price >= 0 && data.retail_price <= 1000000))
+        && (!('discount_amount' in data) || (data.discount_amount is number && data.discount_amount >= 0 && data.discount_amount <= 1000000))
+        && (!('is_defected' in data) || data.is_defected is bool)
+        && (!('is_return' in data) || data.is_return is bool)
+        && (!('is_exchange' in data) || data.is_exchange is bool)
+        && (!('exchange_credit_bdt' in data) || (data.exchange_credit_bdt is number && data.exchange_credit_bdt >= 0 && data.exchange_credit_bdt <= 1000000))
+        && (!('exchange_ref_receipt' in data) || (data.exchange_ref_receipt is string && data.exchange_ref_receipt.size() <= 64))
+        && (!('exchange_counterpart_sku' in data) || (data.exchange_counterpart_sku is string && data.exchange_counterpart_sku.size() <= 80))
+        && (!('return_quantity' in data) || (data.return_quantity is number && data.return_quantity >= 0 && data.return_quantity <= 10000))
+        && (!('refund_amount_bdt' in data) || (data.refund_amount_bdt is number && data.refund_amount_bdt >= 0 && data.refund_amount_bdt <= 1000000))
+        && (!('receipt_number' in data) || (data.receipt_number is string && data.receipt_number.size() <= 64))
+        && (!('payment_method' in data) || data.payment_method in ['CASH', 'BKASH', 'CARD'])
+        && (!('paid_amount_bdt' in data) || (data.paid_amount_bdt is number && data.paid_amount_bdt >= 0 && data.paid_amount_bdt <= 10000000))
+        && (!('due_amount_bdt' in data) || (data.due_amount_bdt is number && data.due_amount_bdt >= 0 && data.due_amount_bdt <= 10000000))
+        && (!('customer_ref' in data) || (data.customer_ref is string && data.customer_ref.size() <= 120))
+        && (!('piece_uids' in data) || (data.piece_uids is list && data.piece_uids.size() <= 1000))
+        && (!('recorded_by' in data) || (data.recorded_by is string && data.recorded_by.size() <= 120))
+        && (!('recorded_role' in data) || data.recorded_role in ['STAFF', 'OWNER'])
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600));
+    }
+
+    // Staff exchange link update on the original SALE log ONLY (never alters stock, prices, or amounts)
+    function isValidStaffExchangeOriginalLogUpdate() {
+      let data = request.resource.data;
+      let changedKeys = data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && resource.data.type == 'SALE'
+        && data.type == resource.data.type
+        && changedKeys.hasOnly(['notes', 'exchanged_to_receipt', 'exchanged_to_sku', 'exchanged_to_product_name', 'exchanged_at'])
+        && data.exchanged_to_receipt is string
+        && data.exchanged_to_receipt.size() >= 5
+        && data.exchanged_to_receipt.size() <= 40
+        && data.exchanged_to_receipt.matches('^REC-[A-Z0-9-]+$')
+        && (!('exchanged_to_sku' in data) || (data.exchanged_to_sku is string && data.exchanged_to_sku.size() >= 1 && data.exchanged_to_sku.size() <= 80))
+        && (!('exchanged_to_product_name' in data) || (data.exchanged_to_product_name is string && data.exchanged_to_product_name.size() >= 1 && data.exchanged_to_product_name.size() <= 160))
+        && (!('exchanged_at' in data) || (data.exchanged_at is string && data.exchanged_at.size() >= 1 && data.exchanged_at.size() <= 64))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600));
+    }
+
+    // Staff category creation & updates (deletion is strictly Owner Admin only)
+    function isValidStaffCategoryCreate(categoryId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'name', 'parent_category'])
+        && data.keys().hasOnly(['id', 'name', 'slug', 'parent_category', 'description'])
+        && data.id is string && data.id == categoryId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.parent_category in ['MALE', 'FEMALE', 'BOYS', 'GIRLS', 'KIDS', 'FABRIC']
+        && (!('slug' in data) || (data.slug is string && data.slug.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300));
+    }
+
+    function isValidStaffCategoryUpdate(categoryId) {
+      let data = request.resource.data;
+      let changedKeys = data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'name', 'parent_category'])
+        && data.keys().hasOnly(['id', 'name', 'slug', 'parent_category', 'description'])
+        && changedKeys.hasOnly(['name', 'slug', 'description'])
+        && data.id is string && data.id == categoryId && data.id == resource.data.id
+        && data.parent_category in ['MALE', 'FEMALE', 'BOYS', 'GIRLS', 'KIDS', 'FABRIC']
+        && data.parent_category == resource.data.parent_category
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('slug' in data) || (data.slug is string && data.slug.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300));
+    }
+
+    // Staff product design creation in Product Matrix (never update or delete existing products)
+    function isValidStaffProductCreate(productId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'name', 'design_code', 'parent_category', 'category_id', 'base_price'])
+        && data.keys().hasOnly(['id', 'name', 'design_code', 'parent_category', 'category_id', 'base_price', 'wholesale_price', 'description', 'created_at'])
+        && data.id is string && data.id == productId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.design_code is string && data.design_code.size() >= 1 && data.design_code.size() <= 24
+        && data.parent_category in ['MALE', 'FEMALE', 'BOYS', 'GIRLS', 'KIDS', 'FABRIC']
+        && data.category_id is string && isValidId(data.category_id)
+        && data.base_price is number && data.base_price >= 0 && data.base_price <= 1000000
+        && (!('wholesale_price' in data) || (data.wholesale_price is number && data.wholesale_price >= 0 && data.wholesale_price <= 1000000))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('created_at' in data) || (data.created_at is string && data.created_at.size() <= 64));
+    }
+
+    // Staff variant creation in Product Matrix (never alter existing prices or delete variants)
+    function isValidStaffVariantCreate(variantId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'product_id', 'sku', 'size', 'color', 'price', 'stock_quantity', 'min_stock_alert'])
+        && data.keys().hasOnly(['id', 'product_id', 'sku', 'size', 'color', 'price', 'wholesale_price', 'stock_quantity', 'min_stock_alert', 'barcode_value', 'created_at'])
+        && data.id is string && data.id == variantId
+        && data.product_id is string && isValidId(data.product_id)
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 80
+        && data.size is string && data.size.size() >= 1 && data.size.size() <= 40
+        && data.color is string && data.color.size() <= 60
+        && data.price is number && data.price >= 0 && data.price <= 1000000
+        && (!('wholesale_price' in data) || (data.wholesale_price is number && data.wholesale_price >= 0 && data.wholesale_price <= 1000000))
+        && data.stock_quantity is number && data.stock_quantity >= 0 && data.stock_quantity <= 100000
+        && data.min_stock_alert is number && data.min_stock_alert > 0 && data.min_stock_alert <= 10000
+        && (!('barcode_value' in data) || (data.barcode_value is string && data.barcode_value.size() <= 80))
+        && (!('created_at' in data) || (data.created_at is string && data.created_at.size() <= 64));
+    }
+
+    // Staff due record creation & payment collection
+    function isValidStaffDueCreate(dueId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll([
+          'id', 'receipt_number', 'customer_name', 'customer_phone', 'variant_id', 'sku',
+          'product_name', 'quantity', 'total_bill_bdt', 'paid_amount_bdt', 'due_amount_bdt',
+          'initial_due_bdt', 'payment_method', 'status', 'payments', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'receipt_number', 'customer_name', 'customer_phone', 'variant_id', 'sku',
+          'product_name', 'quantity', 'unit', 'total_bill_bdt', 'discount_amount_bdt', 'paid_amount_bdt',
+          'due_amount_bdt', 'initial_due_bdt', 'payment_method', 'status', 'notes', 'items',
+          'payments', 'recorded_role', 'recorded_by', 'created_at', 'updated_at'
+        ])
+        && data.id is string && data.id == dueId
+        && data.receipt_number is string && data.receipt_number.size() >= 1 && data.receipt_number.size() <= 64
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.customer_phone is string && data.customer_phone.size() <= 40
+        && data.variant_id is string && data.variant_id.size() <= 128
+        && data.sku is string && data.sku.size() <= 80
+        && data.product_name is string && data.product_name.size() >= 1 && data.product_name.size() <= 200
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000
+        && (!('unit' in data) || data.unit in ['PIECE', 'GAUGE'])
+        && data.due_amount_bdt is number && data.due_amount_bdt >= 0 && data.due_amount_bdt <= 1000000
+        && data.paid_amount_bdt is number && data.paid_amount_bdt >= 0 && data.paid_amount_bdt <= 1000000
+        && data.total_bill_bdt is number && data.total_bill_bdt <= 1000000
+        && (data.paid_amount_bdt + data.due_amount_bdt <= data.total_bill_bdt)
+        && data.initial_due_bdt is number && data.initial_due_bdt >= 0 && data.initial_due_bdt <= 1000000
+        && data.payment_method in ['CASH', 'BKASH', 'CARD']
+        && ((data.due_amount_bdt == 0 && data.status == 'PAID')
+            || (data.due_amount_bdt > 0 && data.status in ['PENDING', 'PARTIAL']))
+        && data.payments is list && data.payments.size() <= 200
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+        && data.updated_at is string && data.updated_at.size() >= 1 && data.updated_at.size() <= 64
+        && (!('discount_amount_bdt' in data) || (data.discount_amount_bdt is number && data.discount_amount_bdt >= 0 && data.discount_amount_bdt <= 1000000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('items' in data) || (data.items is list && data.items.size() <= 100))
+        && (!('recorded_role' in data) || data.recorded_role in ['STAFF', 'OWNER'])
+        && (!('recorded_by' in data) || (data.recorded_by is string && data.recorded_by.size() <= 120));
+    }
+
+    function isValidStaffDuePaymentUpdate() {
+      let data = request.resource.data;
+      let changedKeys = data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changedKeys.hasOnly(['total_bill_bdt', 'initial_due_bdt', 'paid_amount_bdt', 'due_amount_bdt', 'status', 'payments', 'updated_at'])
+        && data.customer_name == resource.data.customer_name
+        && data.total_bill_bdt is number
+        && data.total_bill_bdt >= 0
+        && data.total_bill_bdt <= resource.data.total_bill_bdt
+        && data.due_amount_bdt is number
+        && data.due_amount_bdt >= 0
+        && data.due_amount_bdt <= resource.data.due_amount_bdt
+        && data.paid_amount_bdt is number
+        && data.paid_amount_bdt >= 0
+        && (data.paid_amount_bdt + data.due_amount_bdt <= data.total_bill_bdt)
+        && (!('initial_due_bdt' in data)
+            || (data.initial_due_bdt is number
+                && data.initial_due_bdt >= 0
+                && data.initial_due_bdt <= resource.data.initial_due_bdt))
+        && ((data.due_amount_bdt == 0 && data.status == 'PAID')
+            || (data.due_amount_bdt > 0 && data.status in ['PENDING', 'PARTIAL']))
+        && data.payments is list
+        && data.payments.size() <= 200
+        && (!('updated_at' in data) || (data.updated_at is string && data.updated_at.size() <= 64));
+    }
+
+    function isValidStaffDuePhoneUpdate() {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changedKeys.hasOnly(['customer_phone', 'updated_at'])
+        && request.resource.data.customer_name == resource.data.customer_name
+        && request.resource.data.total_bill_bdt == resource.data.total_bill_bdt
+        && request.resource.data.paid_amount_bdt == resource.data.paid_amount_bdt
+        && request.resource.data.due_amount_bdt == resource.data.due_amount_bdt
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.customer_phone is string
+        && request.resource.data.customer_phone.size() >= 1
+        && request.resource.data.customer_phone.size() <= 40
+        && (!('updated_at' in request.resource.data)
+            || (request.resource.data.updated_at is string && request.resource.data.updated_at.size() <= 64));
+    }
+
+    // Staff special customer creation & append-only transaction updates (never edit name/phone/address)
+    function isValidStaffSpecialCustomerCreate(customerId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'name', 'phone', 'address', 'notes', 'transactions', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['id', 'name', 'phone', 'address', 'notes', 'transactions', 'created_at', 'updated_at'])
+        && data.id is string && data.id == customerId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 40
+        && data.address is string && data.address.size() <= 240
+        && data.notes is string && data.notes.size() <= 500
+        && data.transactions is list && data.transactions.size() <= 500
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+        && data.updated_at is string && data.updated_at.size() >= 1 && data.updated_at.size() <= 64;
+    }
+
+    function isValidStaffSpecialCustomerUpdate() {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changedKeys.hasOnly(['transactions', 'updated_at'])
+        && request.resource.data.name == resource.data.name
+        && request.resource.data.phone == resource.data.phone
+        && request.resource.data.transactions is list
+        && request.resource.data.transactions.size() <= 500
+        && (!('updated_at' in request.resource.data)
+            || (request.resource.data.updated_at is string && request.resource.data.updated_at.size() <= 64));
+    }
+
+    // Staff general sale record creation & due-collection payment sync
+    function isValidStaffGeneralSaleCreate(saleId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll([
+          'id', 'receipt_number', 'customer_ref', 'product_name', 'quantity',
+          'unit_price_bdt', 'discount_amount_bdt', 'total_bill_bdt', 'paid_amount_bdt',
+          'due_amount_bdt', 'payment_method', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'receipt_number', 'customer_ref', 'customer_name', 'customer_phone',
+          'variant_id', 'sku', 'product_name', 'size', 'color', 'quantity', 'unit',
+          'unit_price_bdt', 'discount_amount_bdt', 'total_bill_bdt', 'paid_amount_bdt',
+          'due_amount_bdt', 'payment_method', 'items', 'created_at'
+        ])
+        && data.id is string && data.id == saleId
+        && data.receipt_number is string && data.receipt_number.size() >= 1 && data.receipt_number.size() <= 64
+        && data.customer_ref is string && data.customer_ref.size() <= 120
+        && data.product_name is string && data.product_name.size() >= 1 && data.product_name.size() <= 200
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000
+        && (!('unit' in data) || data.unit in ['PIECE', 'GAUGE'])
+        && data.unit_price_bdt is number && data.unit_price_bdt >= 0 && data.unit_price_bdt <= 1000000
+        && data.discount_amount_bdt is number && data.discount_amount_bdt >= 0 && data.discount_amount_bdt <= 1000000
+        && data.total_bill_bdt is number && data.total_bill_bdt >= 0 && data.total_bill_bdt <= 1000000
+        && data.paid_amount_bdt is number && data.paid_amount_bdt >= 0
+        && data.due_amount_bdt is number && data.due_amount_bdt >= 0
+        && (data.paid_amount_bdt + data.due_amount_bdt <= data.total_bill_bdt)
+        && data.payment_method in ['CASH', 'BKASH', 'CARD']
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+        && (!('customer_name' in data) || (data.customer_name is string && data.customer_name.size() <= 120))
+        && (!('customer_phone' in data) || (data.customer_phone is string && data.customer_phone.size() <= 40))
+        && (!('variant_id' in data) || (data.variant_id is string && (data.variant_id.size() == 0 || isValidId(data.variant_id))))
+        && (!('sku' in data) || (data.sku is string && data.sku.size() <= 80))
+        && (!('size' in data) || (data.size is string && data.size.size() <= 40))
+        && (!('color' in data) || (data.color is string && data.color.size() <= 60))
+        && (!('items' in data) || (data.items is list && data.items.size() <= 100));
+    }
+
+    function isValidStaffGeneralSalePaymentUpdate() {
+      let data = request.resource.data;
+      let changedKeys = data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changedKeys.hasOnly(['total_bill_bdt', 'paid_amount_bdt', 'due_amount_bdt', 'updated_at'])
+        && data.receipt_number == resource.data.receipt_number
+        && data.total_bill_bdt is number
+        && data.total_bill_bdt >= 0
+        && data.total_bill_bdt <= resource.data.total_bill_bdt
+        && data.due_amount_bdt is number
+        && data.due_amount_bdt >= 0
+        && data.due_amount_bdt <= resource.data.due_amount_bdt
+        && data.paid_amount_bdt is number
+        && data.paid_amount_bdt >= 0
+        && (data.paid_amount_bdt + data.due_amount_bdt <= data.total_bill_bdt)
+        && (!('updated_at' in data) || (data.updated_at is string && data.updated_at.size() <= 64));
+    }
+
+    // Staff cash drawer entry creation — requires valid category & 3+ char notes (due collections disabled in Cash Drawer)
+    function isValidStaffDrawerCreate(txId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll(['id', 'type', 'amount_bdt', 'notes', 'recorded_by', 'recorded_role', 'category', 'created_at'])
+        && data.keys().hasOnly(['id', 'type', 'amount_bdt', 'notes', 'recorded_by', 'recorded_role', 'category', 'created_at'])
+        && data.id is string && data.id == txId
+        && data.type in ['INCOME', 'EXPENSE']
+        && data.amount_bdt is number
+        && data.amount_bdt > 0
+        && data.amount_bdt <= 1000000
+        && data.notes is string && data.notes.size() >= 3 && data.notes.size() <= 500
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && !(data.category in ['Due Collection', 'due collection', 'DUE COLLECTION', 'বাকি আদায়', 'বকেয়া আদায়'])
+        && data.recorded_by is string && data.recorded_by.size() >= 1 && data.recorded_by.size() <= 120
+        && data.recorded_role in ['STAFF', 'OWNER']
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64;
+    }
+
+    // Staff defected garment return logging
+    function isValidStaffDefectedCreate(itemId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasAll([
+          'id', 'variant_id', 'sku', 'product_name', 'category_name', 'parent_category',
+          'size', 'color', 'quantity', 'unit_price_bdt', 'wholesale_price_bdt', 'notes', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'variant_id', 'sku', 'product_name', 'category_name', 'parent_category',
+          'size', 'color', 'quantity', 'unit', 'unit_price_bdt', 'wholesale_price_bdt', 'notes', 'created_at'
+        ])
+        && data.id is string && data.id == itemId
+        && data.variant_id is string && isValidId(data.variant_id)
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 80
+        && data.product_name is string && data.product_name.size() >= 1 && data.product_name.size() <= 160
+        && data.category_name is string && data.category_name.size() >= 1 && data.category_name.size() <= 80
+        && data.parent_category in ['MALE', 'FEMALE', 'BOYS', 'GIRLS', 'KIDS', 'FABRIC']
+        && data.size is string && data.size.size() <= 40
+        && data.color is string && data.color.size() <= 60
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000
+        && (!('unit' in data) || data.unit in ['PIECE', 'GAUGE'])
+        && data.unit_price_bdt is number && data.unit_price_bdt >= 0 && data.unit_price_bdt <= 1000000
+        && data.wholesale_price_bdt is number && data.wholesale_price_bdt >= 0 && data.wholesale_price_bdt <= 1000000
+        && data.notes is string && data.notes.size() <= 500
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64;
+    }
+
+    // Retained original checkout/exchange receipt snapshot validation
+    function isValidRetainedReceipt(data, receiptId) {
+      return data.keys().hasAll([
+          'uniqueBillRecordNo', 'productNameOrSP', 'sku', 'quantity', 'unitPrice',
+          'items', 'subTotal', 'discount', 'amountDue', 'receiveAmount',
+          'cashAmount', 'cardAmount', 'change', 'modeOfPayment', 'grandTotal',
+          'dailyInvoiceSerial', 'formattedDate', 'totalLinePrice', 'timestampMs',
+          'language', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'uniqueBillRecordNo', 'productNameOrSP', 'sku', 'quantity', 'unitPrice',
+          'items', 'subTotal', 'discount', 'amountDue', 'receiveAmount',
+          'cashAmount', 'cardAmount', 'change', 'modeOfPayment', 'grandTotal',
+          'dailyInvoiceSerial', 'formattedDate', 'totalLinePrice', 'timestampMs',
+          'language', 'created_at', 'recorded_by', 'recorded_role'
+        ])
+        && data.uniqueBillRecordNo is string
+        && data.uniqueBillRecordNo == receiptId
+        && data.uniqueBillRecordNo.matches('^REC-[A-Z0-9_-]{3,50}$')
+        && data.productNameOrSP is string && data.productNameOrSP.size() >= 1 && data.productNameOrSP.size() <= 200
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 160
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 10000000
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && data.subTotal is number && data.subTotal >= 0 && data.subTotal <= 10000000
+        && data.discount is number && data.discount >= 0 && data.discount <= 10000000
+        && data.amountDue is number && data.amountDue >= 0 && data.amountDue <= 10000000
+        && data.receiveAmount is number && data.receiveAmount >= 0 && data.receiveAmount <= 10000000
+        && data.cashAmount is number && data.cashAmount >= 0 && data.cashAmount <= 10000000
+        && data.cardAmount is number && data.cardAmount >= 0 && data.cardAmount <= 10000000
+        && data.change is number && data.change >= 0 && data.change <= 10000000
+        && data.modeOfPayment is string && data.modeOfPayment.size() >= 1 && data.modeOfPayment.size() <= 80
+        && data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 10000000
+        && data.dailyInvoiceSerial is int && data.dailyInvoiceSerial >= 1 && data.dailyInvoiceSerial <= 100000
+        && data.formattedDate is string && data.formattedDate.size() >= 1 && data.formattedDate.size() <= 80
+        && data.totalLinePrice is number && data.totalLinePrice >= 0 && data.totalLinePrice <= 10000000
+        && data.timestampMs is int && data.timestampMs > 0
+        && data.language in ['en', 'bn']
+        && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+        && (!('recorded_by' in data) || (data.recorded_by is string && data.recorded_by.size() <= 120))
+        && (!('recorded_role' in data) || data.recorded_role in ['STAFF', 'OWNER']);
+    }
+
+    // 1. Categories — Authenticated reads; Staff add/update in Product Matrix; Owner Admin delete
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(categoryId) && (isOwnerAdmin() || isValidStaffCategoryCreate(categoryId));
+      allow update: if isValidId(categoryId) && (isOwnerAdmin() || isValidStaffCategoryUpdate(categoryId));
+      allow delete: if isOwnerAdmin() && isValidId(categoryId);
+    }
+
+    // 2. Products — Authenticated reads; Staff & Owner Admin may create; Owner Admin update/delete only
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(productId) && (isOwnerAdmin() || isValidStaffProductCreate(productId));
+      allow update, delete: if isOwnerAdmin() && isValidId(productId);
+    }
+
+    // 3. Variants — Authenticated reads; Staff & Owner Admin create; Staff stock_quantity updates only; Owner Admin full control
+    match /variants/{variantId} {
+      allow get: if isSignedIn() && isValidId(variantId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(variantId) && (isOwnerAdmin() || isValidStaffVariantCreate(variantId));
+      allow update: if isValidId(variantId) && (isOwnerAdmin() || isValidStaffVariantStockUpdate());
+      allow delete: if isOwnerAdmin() && isValidId(variantId);
+    }
+
+    // 4. Per-piece unique UID registry
+    match /stock_pieces/{pieceId} {
+      allow get: if isSignedIn() && isValidId(pieceId);
+      allow list: if isSignedIn();
+      allow delete: if isOwnerAdmin() && isValidId(pieceId);
+      allow create: if isValidId(pieceId) && (isOwnerAdmin() || isValidStaffPieceCreate(pieceId));
+      allow update: if isValidId(pieceId) && (isOwnerAdmin() || isValidStaffPieceUpdate());
+    }
+
+    // 5. Inventory Audit Trail — Staff may append SALE/RESTOCK or link an exchange receipt onto an original SALE log
+    match /inventory_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(logId) && (isOwnerAdmin() || isValidStaffLogCreate(logId));
+      allow update: if isValidId(logId) && (isOwnerAdmin() || isValidStaffExchangeOriginalLogUpdate());
+      allow delete: if isOwnerAdmin() && isValidId(logId);
+    }
+
+    // 6. Daily Analytics Snapshots — Strictly Owner Admin
+    match /daily_analytics/{dayId} {
+      allow read, write: if isOwnerAdmin();
+    }
+
+    // 7. Boutique Settings — Plaintext PIN ('security') & Sheets config strictly Owner Admin only;
+    // 'pin_check' exposes ONLY salted hash for pre-login staff PIN verification;
+    // 'drawer_categories' readable by authenticated sessions;
+    // 'custom_sizes' shared & retained for Product Matrix size selection by Owner Admin & Staff.
+    match /settings/{settingId} {
+      allow get: if isOwnerAdmin()
+        || settingId == 'pin_check'
+        || (isSignedIn() && (settingId == 'drawer_categories' || settingId == 'custom_sizes'));
+      allow list: if isOwnerAdmin();
+      allow create, update: if (settingId != 'pin_check' || isValidPinCheckDoc(request.resource.data))
+        && (settingId != 'custom_sizes' || isValidCustomSizesDoc(request.resource.data))
+        && (isOwnerAdmin() || (isSignedIn() && settingId == 'custom_sizes'));
+      allow delete: if isOwnerAdmin();
+    }
+
+    // 8. Customer Due Ledger (বাকি খাতা) — Authenticated reads; Staff create/collect payment, never delete or inflate
+    match /due_records/{dueId} {
+      allow get: if isSignedIn() && isValidId(dueId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(dueId) && (isOwnerAdmin() || isValidStaffDueCreate(dueId));
+      allow update: if isValidId(dueId) && (isOwnerAdmin() || isValidStaffDuePaymentUpdate() || isValidStaffDuePhoneUpdate());
+      allow delete: if isOwnerAdmin() && isValidId(dueId);
+    }
+
+    // 9. Special Customers — Authenticated reads; Staff add customer or append tx, never edit profile or delete
+    match /special_customers/{customerId} {
+      allow get: if isSignedIn() && isValidId(customerId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(customerId) && (isOwnerAdmin() || isValidStaffSpecialCustomerCreate(customerId));
+      allow update: if isValidId(customerId) && (isOwnerAdmin() || isValidStaffSpecialCustomerUpdate());
+      allow delete: if isOwnerAdmin() && isValidId(customerId);
+    }
+
+    // 10. General Customer Sales — Authenticated reads; Staff create & sync due settlement, Owner Admin full control
+    match /general_customer_sales/{saleId} {
+      allow get: if isSignedIn() && isValidId(saleId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(saleId) && (isOwnerAdmin() || isValidStaffGeneralSaleCreate(saleId));
+      allow update: if isValidId(saleId) && (isOwnerAdmin() || isValidStaffGeneralSalePaymentUpdate());
+      allow delete: if isOwnerAdmin() && isValidId(saleId);
+    }
+
+    // 11. Cash Drawer Ledger — Authenticated reads; Append-only for Staff with required category & audit note
+    match /drawer_transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(txId) && (isOwnerAdmin() || isValidStaffDrawerCreate(txId));
+      allow update, delete: if isOwnerAdmin() && isValidId(txId);
+    }
+
+    // 12. Defected Garments — Authenticated reads; Append-only on verified returns, Owner Admin delete/update
+    match /defected_items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(itemId) && (isOwnerAdmin() || isValidStaffDefectedCreate(itemId));
+      allow update, delete: if isOwnerAdmin() && isValidId(itemId);
+    }
+
+    // 13. User Profiles
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // 14. Authorized Store Owner Accounts (hidden master admin never stored or exposed here)
+    match /owner_accounts/{ownerEmail} {
+      allow get: if isValidOwnerEmailId(ownerEmail)
+        && (isOwnerAdmin()
+            || (request.auth != null
+                && request.auth.token.email_verified == true
+                && request.auth.token.email is string
+                && request.auth.token.email.lower() == ownerEmail));
+      allow list: if isOwnerAdmin();
+      allow create, update: if isValidOwnerEmailId(ownerEmail)
+        && ownerEmail != 'akibhasan43080@gmail.com'
+        && isOwnerAdmin()
+        && isValidOwnerAccount(request.resource.data, ownerEmail);
+      allow delete: if isValidOwnerEmailId(ownerEmail)
+        && isOwnerAdmin();
+    }
+
+    // 15. Retained Checkout & Exchange Receipts — Exact immutable bill snapshots for reprint/PDF download
+    match /receipts/{receiptId} {
+      allow get: if isSignedIn() && isValidId(receiptId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(receiptId) && isValidRetainedReceipt(request.resource.data, receiptId);
+      allow update: if isOwnerAdmin() && isValidId(receiptId) && isValidRetainedReceipt(request.resource.data, receiptId);
+      allow delete: if isOwnerAdmin() && isValidId(receiptId);
+    }
+  }
+}
