@@ -1,4 +1,5 @@
 import { toBanglaDigits } from '../i18n/translations';
+import { getActiveBranding } from '../config/branding';
 import { StockUnit } from '../types/inventory';
 import { formatDualUnitTotals, formatStockQuantity, formatUnitQuantity, roundStockQuantity } from './units';
 
@@ -178,9 +179,9 @@ export interface ReceiptTranslations {
 
 const RECEIPT_TRANSLATIONS: Record<ReceiptLanguage, ReceiptTranslations> = {
   en: {
-    brandName: 'ARSHOD CLOTH STORE',
-    address: 'Shahjalal Market, Kulaura, Moulvibazar, Sylhet',
-    contact: 'Contact: 01716-074958',
+    brandName: 'YOUR STORE NAME',
+    address: '123 Market Street, Your City',
+    contact: 'Contact: +880 1XXX-XXXXXX',
     salesMemo: 'Sales Memo',
     spLabel: 'SP :',
     dateLabel: 'Date :',
@@ -231,16 +232,16 @@ const RECEIPT_TRANSLATIONS: Record<ReceiptLanguage, ReceiptTranslations> = {
     directPrintErrorNotice: msg => `Direct printer error (${msg}). Trying browser print...`,
     iframePrintBlockedNotice:
       'Browser print dialog is blocked inside this preview frame. Connect a USB/Serial POS printer above, or open the app URL in a normal browser tab to print directly.',
-    invoiceHeading: serial => `ARSHOD CLOTH STORE — Invoice #${serial}`,
+    invoiceHeading: serial => `YOUR STORE NAME — Invoice #${serial}`,
     downloadedNotice: (paperMode, isFallback) =>
       isFallback
         ? `Browser print blocked in preview — downloaded printable ${paperMode} receipt HTML.`
         : `Downloaded printable ${paperMode} receipt HTML.`,
   },
   bn: {
-    brandName: 'আরশদ ক্লথ স্টোর',
-    address: 'শাহজালাল মার্কেট, কুলাউড়া, মৌলভীবাজার, সিলেট',
-    contact: 'যোগাযোগ: ০১৭১৬-০৭৪৯৫৮',
+    brandName: 'আপনার দোকানের নাম',
+    address: '১২৩ মার্কেট রোড, আপনার শহর',
+    contact: 'যোগাযোগ: +৮৮০ ১XXX-XXXXXX',
     salesMemo: 'বিক্রয় মেমো',
     spLabel: 'পণ্য / বিক্রেতা :',
     dateLabel: 'তারিখ :',
@@ -291,7 +292,7 @@ const RECEIPT_TRANSLATIONS: Record<ReceiptLanguage, ReceiptTranslations> = {
     directPrintErrorNotice: msg => `সরাসরি প্রিন্ট ত্রুটি (${msg}) — ব্রাউজার প্রিন্ট চালু হচ্ছে...`,
     iframePrintBlockedNotice:
       'প্রিভিউ ফ্রেমে ব্রাউজার প্রিন্ট ডায়ালগ ব্লক করা আছে — উপরের USB/Serial বাটনে প্রিন্টার সংযুক্ত করুন অথবা ব্রাউজারের নতুন ট্যাবে অ্যাপটি খুলে সরাসরি প্রিন্ট করুন।',
-    invoiceHeading: serial => `আরশদ ক্লথ স্টোর — ইনভয়েস #${serial}`,
+    invoiceHeading: serial => `আপনার দোকানের নাম — ইনভয়েস #${serial}`,
     downloadedNotice: (paperMode, isFallback) =>
       isFallback
         ? `প্রিভিউ উইন্ডোতে সরাসরি প্রিন্ট ব্লক থাকায় ${paperMode} প্রিন্টযোগ্য মেমো HTML ডাউনলোড হয়েছে।`
@@ -306,14 +307,24 @@ export function resolveActiveReceiptLanguage(explicit?: ReceiptLanguage): Receip
     if (docLang === 'bn' || docLang === 'en') return docLang;
   }
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    const stored = localStorage.getItem('arshod_lang_pref_v1');
+    const stored = localStorage.getItem('store_pos_lang_pref_v1');
     if (stored === 'bn' || stored === 'en') return stored;
   }
   return 'en';
 }
 
 export function getReceiptTranslations(language: ReceiptLanguage = 'en'): ReceiptTranslations {
-  return RECEIPT_TRANSLATIONS[language] ?? RECEIPT_TRANSLATIONS.en;
+  const base = RECEIPT_TRANSLATIONS[language] ?? RECEIPT_TRANSLATIONS.en;
+  const active = getActiveBranding(language);
+  const brandName = language === 'bn' ? active.storeName : active.storeName.toUpperCase();
+  const contactPrefix = language === 'bn' ? 'যোগাযোগ:' : 'Contact:';
+  return {
+    ...base,
+    brandName,
+    address: active.location,
+    contact: `${contactPrefix} ${active.phone}`,
+    invoiceHeading: serial => `${brandName} — ${language === 'bn' ? 'ইনভয়েস' : 'Invoice'} #${serial}`,
+  };
 }
 
 export function formatReceiptNumber(val: number | string, language: ReceiptLanguage = 'en'): string {
@@ -435,7 +446,7 @@ export function processAndPrintSale(
     currentDailySerial = parseInt(localStorage.getItem('daily_invoice_serial') || '0', 10);
 
     if (lastStoredDate !== todayDateStr) {
-      currentDailySerial = 1; // New day in Kulaura: reset to 1
+      currentDailySerial = 1; // New calendar day: reset to 1
       localStorage.setItem('last_sale_date', todayDateStr);
     } else {
       currentDailySerial += 1;
@@ -495,7 +506,7 @@ export function processAndPrintSale(
   // Otherwise use native browser/OS print (window.print) after React commits all line rows.
   if (typeof window !== 'undefined' && typeof document !== 'undefined' && !options?.skipBrowserPrint) {
     const savedPaper =
-      typeof localStorage !== 'undefined' ? localStorage.getItem('arshod_receipt_paper_size_v1') : null;
+      typeof localStorage !== 'undefined' ? localStorage.getItem('store_pos_receipt_paper_size_v1') : null;
     const paperMode: '80mm' | '58mm' | 'A4' =
       savedPaper === '58mm' || savedPaper === 'A4' ? savedPaper : '80mm';
 

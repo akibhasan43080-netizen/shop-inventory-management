@@ -186,7 +186,7 @@ export function sanitizeFirestorePayload(
     }
     case 'products': {
       clampIfPresent('name', 160, { minLen: 1, fallback: 'Product' });
-      clampIfPresent('design_code', 24, { minLen: 1, fallback: 'ARSHOD' });
+      clampIfPresent('design_code', 24, { minLen: 1, fallback: 'STORE' });
       clampIfPresent('description', 1000);
       clampIfPresent('created_at', 64);
       clampIfPresent('updated_at', 64);

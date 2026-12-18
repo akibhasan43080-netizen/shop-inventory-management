@@ -1,5 +1,4 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../services/firebase';
+// Runtime gate utility (local-only; Firestore sync removed)
 
 // ============================================================================
 // MASTER KILL SWITCH CONFIGURATION
@@ -642,55 +641,9 @@ async function fetchOriginServerTimeMs(): Promise<number | null> {
  */
 async function syncWithSharedFirestoreGate(
   localState: GateState,
-  serverNowMs: number | null
+  _serverNowMs: number | null
 ): Promise<GateState> {
-  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
-    return localState;
-  }
-  try {
-    const gateRef = doc(db, FIRESTORE_COLLECTION, FIRESTORE_DOC_ID);
-    const snap = await getDoc(gateRef);
-
-    if (snap.exists()) {
-      const data = snap.data() as Partial<GateState>;
-      const remoteState: GateState = {
-        v: GATE_VERSION_KEY,
-        tripped: Boolean(data.tripped),
-        elapsedMs: Math.max(0, Number(data.elapsedMs) || 0),
-        lastWallMs: Number(data.lastWallMs) || localState.lastWallMs,
-        maxObservedMs: Math.max(
-          Number(data.maxObservedMs) || 0,
-          Number(data.lastWallMs) || 0,
-          localState.maxObservedMs
-        ),
-        anchorServerMs:
-          typeof data.anchorServerMs === 'number' ? data.anchorServerMs : localState.anchorServerMs,
-        lastServerMs:
-          typeof data.lastServerMs === 'number' ? data.lastServerMs : localState.lastServerMs,
-      };
-
-      const merged = evaluateGateState(
-        mergeStates([localState, remoteState]),
-        Date.now(),
-        serverNowMs
-      );
-
-      if (
-        merged.tripped !== remoteState.tripped ||
-        merged.elapsedMs - remoteState.elapsedMs >= 30_000 ||
-        remoteState.anchorServerMs === null
-      ) {
-        await setDoc(gateRef, merged, { merge: true });
-      }
-
-      return merged;
-    } else {
-      await setDoc(gateRef, localState, { merge: true });
-      return localState;
-    }
-  } catch {
-    return localState;
-  }
+  return localState;
 }
 
 /**

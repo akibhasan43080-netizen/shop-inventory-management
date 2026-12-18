@@ -27,7 +27,7 @@ import { toBanglaDigits } from '../i18n/translations';
 
 import { resolveStockUnit, roundStockQuantity } from './units';
 
-export const RETAINED_RECEIPTS_STORAGE_KEY = 'arshod_receipts_v1';
+export const RETAINED_RECEIPTS_STORAGE_KEY = 'store_pos_receipts_v1';
 export const MAX_LOCALLY_CACHED_RECEIPTS = 500;
 
 function clampString(val: unknown, maxLen: number, fallback = ''): string {

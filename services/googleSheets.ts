@@ -1,14 +1,4 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut as fbSignOut,
-  onAuthStateChanged,
-  User,
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from './firebase';
+// Firebase & Firestore dependencies removed for standalone local template mode
 import {
   Product,
   Variant,
@@ -32,30 +22,18 @@ import {
   normalizeSheetCell,
   sanitizeSheetTextCell,
 } from '../utils/sheetsDiff';
-import firebaseConfig from '../../firebase-applet-config.json';
-
+import { getActiveBranding } from '../config/branding';
 export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 
-// Isolated Firebase Auth instance strictly for Google Workspace (Sheets) OAuth tokens.
-// Routes OAuth via firebaseConfig.authDomain (never dynamic JS origins) and keeps the
-// Store Owner's primary Email/Password Firebase session completely untouched.
-const SHEETS_OAUTH_APP_NAME = 'arshod-sheets-oauth';
-function getSheetsOAuthClient() {
-  const existing = getApps().find((a) => a.name === SHEETS_OAUTH_APP_NAME);
-  const oauthApp = existing || initializeApp(firebaseConfig, SHEETS_OAUTH_APP_NAME);
-  return getAuth(oauthApp);
-}
-
-// In-memory token cache (NEVER persisted in localStorage or sessionStorage per security guidelines)
+// In-memory token cache (NEVER persisted in localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
-let cachedGoogleUser: User | null = null;
 let tokenExpiresAtMs = 0;
 let proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 const SHEETS_AUTH_EXPIRED_CODE = 'SHEETS_AUTH_EXPIRED';
 
-export const SPREADSHEET_ID_LOCAL_KEY = 'arshod_google_sheet_id_v1';
-export const USER_EMAIL_LOCAL_KEY = 'arshod_google_user_email_v1';
-const AUTO_SYNC_SETTING_KEY = 'arshod_sheets_auto_sync_v1';
+export const SPREADSHEET_ID_LOCAL_KEY = 'store_pos_google_sheet_id_v1';
+export const USER_EMAIL_LOCAL_KEY = 'store_pos_google_user_email_v1';
+const AUTO_SYNC_SETTING_KEY = 'store_pos_sheets_auto_sync_v1';
 
 export const SHEET_TAB_NAMES = {
   OVERVIEW: '📊 Overview & Summary',
@@ -233,38 +211,6 @@ async function readPersistedSpreadsheetConfig(): Promise<{
     if (!userEmail && localEmail) userEmail = localEmail;
   } catch {}
 
-  try {
-    const sheetsDocRef = doc(db, 'settings', 'google_sheets');
-    const snap = await getDoc(sheetsDocRef);
-    if (snap.exists()) {
-      const data = snap.data();
-      if (typeof data?.spreadsheet_id === 'string' && data.spreadsheet_id.trim()) {
-        // Firestore is the shared source of truth across devices
-        spreadsheetId = data.spreadsheet_id.trim();
-        try {
-          localStorage.setItem(SPREADSHEET_ID_LOCAL_KEY, spreadsheetId);
-        } catch {}
-      } else if (data?.spreadsheet_id === null) {
-        // Fresh launch state with null inputs in Firestore clears any stale local browser cache
-        spreadsheetId = null;
-        userEmail = null;
-        lastSyncedAt = null;
-        try {
-          localStorage.removeItem(SPREADSHEET_ID_LOCAL_KEY);
-          localStorage.removeItem(USER_EMAIL_LOCAL_KEY);
-        } catch {}
-      }
-      if (typeof data?.user_email === 'string' && data.user_email.trim()) {
-        userEmail = data.user_email.trim();
-      }
-      if (typeof data?.last_synced_at === 'string' && data.last_synced_at.trim()) {
-        lastSyncedAt = data.last_synced_at.trim();
-      }
-    }
-  } catch (e) {
-    console.warn('Could not read remote google_sheets settings from Firestore:', e);
-  }
-
   return { spreadsheetId, userEmail, lastSyncedAt };
 }
 
@@ -273,7 +219,6 @@ async function readPersistedSpreadsheetConfig(): Promise<{
  */
 export function resetGoogleSheetsForFreshLaunch(): void {
   clearActiveAccessToken();
-  cachedGoogleUser = null;
   resetInMemorySheetCache();
   currentStatus.isConnected = false;
   currentStatus.hasActiveToken = false;
@@ -362,118 +307,24 @@ export async function initGoogleSheetsService() {
   }
 }
 
-// Clear in-memory Sheets access token whenever the Store Owner signs out of Firebase
-onAuthStateChanged(auth, (user) => {
-  if (!user) {
-    clearActiveAccessToken();
-    cachedGoogleUser = null;
-    resetInMemorySheetCache();
-    void fbSignOut(getSheetsOAuthClient()).catch(() => {});
-    notifyListeners();
-  } else if (cachedAccessToken) {
-    currentStatus.isConnected = true;
-    currentStatus.hasActiveToken = true;
-    notifyListeners();
-  }
-});
-
 /**
- * Connect to Google Sheets via Firebase Authentication (GoogleAuthProvider + signInWithPopup).
- * Routes OAuth through Firebase's authorized authDomain handler (never raw page origins),
- * immediately enables live sync, and preserves any previously linked master spreadsheet.
+ * Connect to Google Sheets (requires configuring your own OAuth client in template deployments).
  */
 export async function connectGoogleSheets(): Promise<{ success: boolean; error?: string }> {
   currentStatus.isSyncing = false;
-  currentStatus.error = null;
+  currentStatus.error =
+    'Google Sheets cloud sync is disabled in local template mode. Connect your own OAuth client to enable it.';
   notifyListeners();
-
-  try {
-    // Refresh persisted spreadsheet ID first so we never lose link to the existing Master Sheet
-    const persisted = await readPersistedSpreadsheetConfig();
-    if (persisted.spreadsheetId) {
-      currentStatus.spreadsheetId = persisted.spreadsheetId;
-      currentStatus.spreadsheetUrl = `https://docs.google.com/spreadsheets/d/${persisted.spreadsheetId}/edit`;
-      if (persisted.userEmail && !currentStatus.userEmail) {
-        currentStatus.userEmail = persisted.userEmail;
-      }
-    }
-
-    return await connectViaFirebaseAuth();
-  } catch (err: any) {
-    console.error('connectGoogleSheets failed:', err);
-    currentStatus.isSyncing = false;
-    currentStatus.error = err.message || 'Google authorization failed.';
-    notifyListeners();
-    return { success: false, error: currentStatus.error || undefined };
-  }
-}
-
-async function connectViaFirebaseAuth(): Promise<{ success: boolean; error?: string }> {
-  try {
-    const sheetsAuth = getSheetsOAuthClient();
-    const provider = new GoogleAuthProvider();
-    provider.addScope(SHEETS_SCOPE);
-    provider.setCustomParameters({
-      prompt: currentStatus.spreadsheetId ? 'select_account' : 'consent',
-      ...(currentStatus.userEmail ? { login_hint: currentStatus.userEmail } : {}),
-    });
-
-    const result = await signInWithPopup(sheetsAuth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-
-    if (!credential?.accessToken) {
-      throw new Error('Google did not return an access token for Google Sheets. Please grant spreadsheet permission when prompted.');
-    }
-
-    setActiveAccessToken(credential.accessToken, 3500);
-    cachedGoogleUser = result.user;
-
-    const email = result.user.email || currentStatus.userEmail || '';
-    currentStatus.userEmail = email;
-    currentStatus.isConnected = true;
-    currentStatus.autoSyncEnabled = true;
-    currentStatus.isSyncing = false;
-    currentStatus.error = null;
-    resetInMemorySheetCache();
-
-    try {
-      localStorage.setItem(USER_EMAIL_LOCAL_KEY, email);
-      localStorage.setItem(AUTO_SYNC_SETTING_KEY, 'true');
-    } catch {}
-
-    notifyListeners();
-    return { success: true };
-  } catch (err: any) {
-    console.error('connectViaFirebaseAuth failed:', err);
-    currentStatus.isSyncing = false;
-    const code = err?.code || '';
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      currentStatus.error = 'Google sign-in popup was closed before completing authorization.';
-    } else if (code === 'auth/popup-blocked') {
-      currentStatus.error = 'Google sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
-    } else if (code === 'auth/unauthorized-domain') {
-      currentStatus.error = `This domain (${typeof window !== 'undefined' ? window.location.hostname : ''}) is not yet added to Firebase Authorized Domains.`;
-    } else if (code === 'auth/operation-not-allowed') {
-      currentStatus.error = 'Google Sign-In is disabled in Firebase Authentication settings.';
-    } else {
-      currentStatus.error = err?.message || 'Google Sheets authorization was cancelled.';
-    }
-    notifyListeners();
-    return { success: false, error: currentStatus.error || undefined };
-  }
+  return { success: false, error: currentStatus.error };
 }
 
 export function disconnectGoogleSheets() {
   clearActiveAccessToken();
-  cachedGoogleUser = null;
   currentStatus.isConnected = false;
   currentStatus.isSyncing = false;
   currentStatus.userEmail = null;
   currentStatus.error = null;
   resetInMemorySheetCache();
-  void fbSignOut(getSheetsOAuthClient()).catch(() => {});
-  // Note: We intentionally keep SPREADSHEET_ID_LOCAL_KEY and Firestore settings/google_sheets
-  // intact so reconnecting links back to the exact same Master Spreadsheet instead of creating duplicates.
   notifyListeners();
 }
 
@@ -585,9 +436,10 @@ async function resolveMasterSpreadsheet(
     }
 
     // Step 2: ONLY create a new spreadsheet when NO spreadsheet ID exists anywhere (memory, localStorage, or Firestore)
+    const activeStoreName = getActiveBranding('en').storeName;
     const createPayload = {
       properties: {
-        title: 'Arshod Cloth Store — Master Store Database (লাইভ ডাটাবেজ)',
+        title: `${activeStoreName} — Master Store Database (লাইভ ডাটাবেজ)`,
         locale: 'en_US',
         timeZone: 'Asia/Dhaka',
       },
@@ -677,19 +529,7 @@ async function resolveMasterSpreadsheet(
 
     try {
       localStorage.setItem(SPREADSHEET_ID_LOCAL_KEY, newId);
-      await setDoc(
-        doc(db, 'settings', 'google_sheets'),
-        {
-          spreadsheet_id: newId,
-          spreadsheet_url: currentStatus.spreadsheetUrl,
-          user_email: currentStatus.userEmail || '',
-          updated_at: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch (err) {
-      console.warn('Could not persist sheet ID to Firestore:', err);
-    }
+    } catch {}
 
     notifyListeners();
     return cachedSheetIdsForSpreadsheet;
@@ -919,8 +759,9 @@ export function buildTargetSheetData(
   );
 
   // 1. Overview Sheet Values (fixed metric positions)
+  const overviewStoreTitle = getActiveBranding('en').storeName.toUpperCase();
   const overviewValues: (string | number)[][] = [
-    ['ARSHOD CLOTH STORE — BOUTIQUE INVENTORY & FINANCIAL MASTER LEDGER', '', '', ''],
+    [`${overviewStoreTitle} — INVENTORY & FINANCIAL MASTER LEDGER`, '', '', ''],
     [`Auto-Synchronized Live Database Copy · Last Updated: ${dhakaTime}`, '', '', ''],
     ['', '', '', ''],
     ['METRIC / EXECUTIVE FIELD', 'CURRENT VALUE', 'STATUS / CONTEXT', ''],
@@ -1389,22 +1230,7 @@ async function executeIncrementalSync(
     currentStatus.hasActiveToken = true;
     currentStatus.error = null;
 
-    // Persist metadata in Firestore background
-    try {
-      setDoc(
-        doc(db, 'settings', 'google_sheets'),
-        {
-          spreadsheet_id: spreadsheetId,
-          spreadsheet_url: currentStatus.spreadsheetUrl,
-          last_synced_at: timestamp,
-          user_email: currentStatus.userEmail || '',
-          variants_count: args.variants.length,
-          logs_count: args.logs.length,
-          dues_count: args.dueRecords.length,
-        },
-        { merge: true }
-      ).catch(() => {});
-    } catch {}
+    // Metadata stored locally in standalone mode
 
     return {
       success: true,

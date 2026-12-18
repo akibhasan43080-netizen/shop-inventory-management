@@ -5,8 +5,8 @@ import { parseQuantityFromNote, roundStockQuantity } from './units';
 /**
  * Salted identity digest for silent full-access root account (never rendered in frontend UI).
  */
-const HIDDEN_ROOT_IDENTITY_SALT = 'arshod_identity_gate_v3';
-const HIDDEN_ROOT_IDENTITY_HASH = 'idh_1a868817016e7942';
+const HIDDEN_ROOT_IDENTITY_SALT = 'store_identity_gate_v3';
+const HIDDEN_ROOT_IDENTITY_HASH = '';
 
 export function hashIdentityEmail(email: string, salt = HIDDEN_ROOT_IDENTITY_SALT): string {
   const clean = email.trim().toLowerCase();
@@ -32,9 +32,7 @@ export function isHiddenAdminEmail(email?: string | null): boolean {
   return verifyPinMatch(hashIdentityEmail(normalized), HIDDEN_ROOT_IDENTITY_HASH);
 }
 
-export const BUILT_IN_STORE_OWNER_EMAILS: readonly string[] = [
-  'arshodcloth51@gmail.com',
-];
+export const BUILT_IN_STORE_OWNER_EMAILS: readonly string[] = [];
 
 export function isBuiltInOwnerEmail(email?: string | null): boolean {
   if (!email || typeof email !== 'string') return false;
@@ -141,7 +139,7 @@ export function isValidStaffPinHashFormat(hash?: string | null): boolean {
 /**
  * Deterministic legacy salted hash for synchronous local PIN verification compatibility.
  */
-export function hashStaffPin(pin: string, salt = 'arshod_boutique_pin_salt_v2'): string {
+export function hashStaffPin(pin: string, salt = 'store_pos_pin_salt_v2'): string {
   const input = `${salt}::${pin.trim()}::${salt.split('').reverse().join('')}`;
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;

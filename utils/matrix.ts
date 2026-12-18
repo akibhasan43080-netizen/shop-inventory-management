@@ -1,6 +1,7 @@
 import { MatrixRowItem, Product, Variant, InventoryLog, DashboardMetrics } from '../types/inventory';
 import { generateSKU, ensureUniqueSKUs, resolveCollisionFreeDesignCode } from './sku';
 import { isGaugeParentCategory, roundStockQuantity } from './units';
+import { getActiveBranding, sanitizeSkuPrefix } from '../config/branding';
 
 export const STANDARD_SIZES: readonly string[] = ['S', 'M', 'L', 'XL', 'XXL'];
 
@@ -130,6 +131,7 @@ export interface MatrixOptions {
   defaultStock?: number;
   defaultMinAlert?: number;
   isGauge?: boolean;
+  skuPrefix?: string;
 }
 
 /**
@@ -152,7 +154,7 @@ export function resolveWholesalePrice(variant: Variant, product?: Product): numb
 /**
  * Generate Cartesian product matrix of variants with strict Level 5 Item Codes.
  * Color is optional: when `colors` is empty, generates 1 variant per size with `color: ''`
- * and omits the color segment from the SKU (e.g. ARSHOD-PNJ-M).
+ * and omits the color segment from the SKU (e.g. STORE-PNJ-M).
  * If `existingSkus` or `reservedDesignCodes` is provided, automatically disambiguates
  * the design code family (e.g. PNJ -> PNJ2) so no identical codes or SKUs are ever produced.
  */
@@ -170,6 +172,7 @@ export function generateVariantMatrix(options: MatrixOptions): MatrixRowItem[] {
     defaultStock = 1,
     defaultMinAlert = 1,
     isGauge = false,
+    skuPrefix,
   } = options;
 
   const validSizes = sizes.map(s => s.trim()).filter(Boolean);
@@ -179,6 +182,7 @@ export function generateVariantMatrix(options: MatrixOptions): MatrixRowItem[] {
 
   const validColors = colors.map(c => c.trim()).filter(Boolean);
   const effectiveColors = validColors.length > 0 ? validColors : [''];
+  const effectivePrefix = sanitizeSkuPrefix(skuPrefix ?? getActiveBranding().skuPrefix);
 
   const rawCode = designCode && designCode.trim() ? designCode.trim() : productName;
   const codeToUse =
@@ -188,7 +192,7 @@ export function generateVariantMatrix(options: MatrixOptions): MatrixRowItem[] {
           validColors,
           validSizes,
           existingSkus ?? [],
-          'ARSHOD',
+          effectivePrefix,
           reservedDesignCodes ?? []
         )
       : rawCode;
@@ -203,7 +207,7 @@ export function generateVariantMatrix(options: MatrixOptions): MatrixRowItem[] {
 
   for (const color of effectiveColors) {
     for (const size of validSizes) {
-      const sku = generateSKU(codeToUse, color, size);
+      const sku = generateSKU(codeToUse, color, size, effectivePrefix);
       const id = `var-draft-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const explicitSizeQty =
         sizeQuantities && typeof sizeQuantities[size] === 'number'

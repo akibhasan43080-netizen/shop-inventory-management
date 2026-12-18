@@ -33,12 +33,13 @@ import {
   printReceiptDirectly,
 } from '../utils/directPrinter';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 import { Printer, X, RefreshCw, Ruler, Download, Usb, Cable, Unplug } from 'lucide-react';
 
 const DEFAULT_PREVIEW_STATE: PopulatedThermalReceiptState = {
   uniqueBillRecordNo: 'REC-000001',
-  productNameOrSP: 'Boutique Garment (Admin)',
-  sku: 'ARSHOD-GARMENT-01',
+  productNameOrSP: 'Sample Garment (Admin)',
+  sku: 'STORE-GARMENT-01',
   quantity: 1,
   unitPrice: 0,
   subTotal: 0,
@@ -55,8 +56,8 @@ const DEFAULT_PREVIEW_STATE: PopulatedThermalReceiptState = {
   totalLinePrice: 0,
   items: [
     {
-      productName: 'Boutique Garment',
-      sku: 'ARSHOD-GARMENT-01',
+      productName: 'Sample Garment',
+      sku: 'STORE-GARMENT-01',
       spec: 'Standard',
       quantity: 1,
       unitPrice: 0,
@@ -72,6 +73,7 @@ const DEFAULT_PREVIEW_STATE: PopulatedThermalReceiptState = {
  */
 export const ThermalReceipt: React.FC = () => {
   const { language } = useLanguage();
+  const { branding } = useBranding();
   const rt = getReceiptTranslations(language);
 
   const [receiptState, setReceiptState] = useState<PopulatedThermalReceiptState>(() => {
@@ -184,7 +186,7 @@ export const ThermalReceipt: React.FC = () => {
           language === 'bn'
             ? 'টেস্ট প্রিন্ট পোশাক (কাউন্টার)'
             : 'Test Print Garment (Counter)',
-        sku: 'ARSHOD-TEST-01',
+        sku: `${branding.skuPrefix}-TEST-01`,
         quantity: 1,
         unitPrice: 1000,
         subTotal: 1000,
@@ -282,19 +284,23 @@ export const ThermalReceipt: React.FC = () => {
       ? formatReceiptNumber(receiptState.formattedDate, 'bn')
       : receiptState.formattedDate;
   const localizedSerial = formatReceiptNumber(receiptState.dailyInvoiceSerial, language);
-  const receiptItems = resolveReceiptItems(receiptState);
+  const receiptItems = resolveReceiptItems(receiptState).map(item =>
+    item.sku === DEFAULT_PREVIEW_STATE.sku
+      ? { ...item, sku: `${branding.skuPrefix}-GARMENT-01` }
+      : item
+  );
   const showQtySummaryRow = receiptItems.length > 1 || receiptItems.some(i => i.unit === 'GAUGE');
   const localizedPaymentMode = formatPaymentMode(receiptState.modeOfPayment, language);
   const localizedSpDisplay =
     receiptState.productNameOrSP === DEFAULT_PREVIEW_STATE.productNameOrSP && language === 'bn'
-      ? 'রয়েল রেগালিয়া পাঞ্জাবি (অ্যাডমিন)'
+      ? 'স্যাম্পল পোশাক (অ্যাডমিন)'
       : receiptState.productNameOrSP;
 
   return (
     <>
       {/* 1. ACTUAL PRINT-ONLY THERMAL RECEIPT CONTAINER (81.3mm x 140mm / 3.2in x 5.5in) */}
       <div
-        id="arshod-thermal-receipt"
+        id="store-thermal-receipt"
         className="thermal-receipt-print-container font-semibold text-black"
         aria-hidden="true"
       >

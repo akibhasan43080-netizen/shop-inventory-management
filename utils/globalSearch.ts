@@ -1,5 +1,5 @@
 /**
- * Pure Cross-App Global Search Engine for Arshod Cloth Store
+ * Pure Cross-App Global Search Engine
  * Searches across Products/Variants, Customers, Due Ledger, Transactions/Audit Logs,
  * Cash Drawer entries, and Defected Items with Bangla digit normalization & relevance scoring.
  */

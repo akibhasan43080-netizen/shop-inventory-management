@@ -1,10 +1,11 @@
 /**
- * Standalone Offline HTML Report Generator for Arshod Cloth Store
+ * Standalone Offline HTML Report Generator
  * Produces self-contained, visually polished .html reports (zero external assets)
  * with an interactive Print / Save as PDF toolbar button.
  */
 
 import { toBanglaDigits } from '../i18n/translations';
+import { getActiveBranding } from '../config/branding';
 import { formatStockQuantity, formatUnitQuantity } from './units';
 
 export type ReportLanguage = 'en' | 'bn';
@@ -338,11 +339,9 @@ export function buildHtmlReportDocument(options: HtmlReportOptions): string {
   const dateStamp = generatedAt.toISOString().slice(0, 10);
   const fullFilename = `${filenamePrefix}-${dateStamp}.html`;
 
-  const storeName = language === 'bn' ? 'আরশদ ক্লথ স্টোর' : 'Arshod Cloth Store';
-  const storeAddress =
-    language === 'bn'
-      ? 'শাহজালাল মার্কেট, কুলাউড়া, মৌলভীবাজার, সিলেট'
-      : 'Shahjalal Market, Kulaura, Moulvibazar, Sylhet';
+  const activeBranding = getActiveBranding(language);
+  const storeName = activeBranding.storeName;
+  const storeAddress = activeBranding.location;
   const printBtnLabel = language === 'bn' ? 'প্রিন্ট / PDF ডাউনলোড' : 'Print / Save as PDF';
   const offlineLabel =
     language === 'bn'
@@ -1058,7 +1057,7 @@ export function buildHtmlReportDocument(options: HtmlReportOptions): string {
         <span class="toolbar-sub">${escapeHtml(fullFilename)}</span>
       </div>
       <div class="toolbar-actions">
-        <button type="button" class="btn-print" id="arshod-print-btn" onclick="window.print()">
+        <button type="button" class="btn-print" id="store-print-btn" onclick="window.print()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 6 2 18 2 18 9"></polyline>
             <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -1113,7 +1112,7 @@ export function downloadHtmlReport(options: HtmlReportOptions): void {
   const safePrefix = options.filenamePrefix
     .replace(/[^a-zA-Z0-9\u0980-\u09FF_-]+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '') || 'arshod-report';
+    .replace(/^-|-$/g, '') || 'store-report';
 
   const link = document.createElement('a');
   link.href = url;

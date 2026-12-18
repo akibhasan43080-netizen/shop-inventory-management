@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 import { useDebounce, SEARCH_DEBOUNCE_MS } from '../hooks/useDebounce';
 import { toBanglaDigits } from '../i18n/translations';
 import { formatDateTime } from '../utils/formatters';
@@ -107,6 +108,7 @@ export const CustomerLedgerView: React.FC<CustomerLedgerViewProps> = ({
   } = useInventory();
   const { isOwnerAdmin } = useAuth();
   const { language, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
 
   // Dedicated specific customer page state
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
@@ -731,7 +733,7 @@ export const CustomerLedgerView: React.FC<CustomerLedgerViewProps> = ({
       ];
 
       downloadHtmlReport({
-        filenamePrefix: `arshod-customer-${customer.name.replace(/\s+/g, '-').toLowerCase()}`,
+        filenamePrefix: `${branding.slug}-customer-${customer.name.replace(/\s+/g, '-').toLowerCase()}`,
         title: isBn ? `${customer.name} — লেনদেন খাতা` : `${customer.name} — Account Statement`,
         subtitle: isBn
           ? 'বিশেষ কাস্টমারের সম্পূর্ণ ক্রয়, পরিশোধ এবং বকেয়ার বিবরণী।'
@@ -1888,7 +1890,7 @@ export const CustomerLedgerView: React.FC<CustomerLedgerViewProps> = ({
     ]);
 
     downloadHtmlReport({
-      filenamePrefix: 'arshod-customer-ledger',
+      filenamePrefix: `${branding.slug}-customer-ledger`,
       title: isBn ? 'কাস্টমার খাতা ও ডিরেক্টরি রিপোর্ট' : 'Customer Ledger & Directory Report',
       subtitle: isBn
         ? 'বিশেষ কাস্টমার ও সাধারণ বিক্রয় ইতিহাসের সম্মিলিত বিল, আয় এবং বকেয়া বিবরণী।'
@@ -2579,7 +2581,7 @@ export const CustomerLedgerView: React.FC<CustomerLedgerViewProps> = ({
                     type="text"
                     value={newAddress}
                     onChange={e => setNewAddress(e.target.value)}
-                    placeholder={language === 'bn' ? 'যেমন: উত্তরবাজার, কুলাউড়া' : 'e.g. Uttarbazar, Kulaura'}
+                    placeholder={language === 'bn' ? 'যেমন: ৪২ স্টেশন রোড' : 'e.g. 42 Station Road, Downtown'}
                     className="w-full px-2.5 py-1.5 md:py-2 bg-[#FAF8F5] border border-[#DDD3C4] rounded-xs text-[#1F1914] focus:outline-none focus:border-[#2C241E]"
                   />
                 </div>

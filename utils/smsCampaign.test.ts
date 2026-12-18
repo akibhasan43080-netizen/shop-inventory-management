@@ -223,7 +223,7 @@ test('buildSmsUri formats cross-platform SMS URIs cleanly and deduplicates numbe
 });
 
 test('countSmsSegments accurately counts ASCII/GSM-7 vs Bangla Unicode segments', () => {
-  const enShort = countSmsSegments('Eid Mubarak from Arshod');
+  const enShort = countSmsSegments('Eid Mubarak from Store');
   assert.equal(enShort.isUnicode, false);
   assert.equal(enShort.segments, 1);
 

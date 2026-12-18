@@ -1,8 +1,8 @@
 /**
- * SKU / Item Code Generation utilities for Arshod Clothing
+ * SKU / Item Code Generation utilities
  * Implements 5-Tier Catalog Level 5: Item Code
- * Strict format: ARSHOD-[DESIGN_CODE]-[COLOR_CODE]-[SIZE_CODE]
- * Example from diagram: ARSHOD-REG-NAVY-M
+ * Strict format: STORE-[DESIGN_CODE]-[COLOR_CODE]-[SIZE_CODE]
+ * Example: STORE-REG-NAVY-M
  */
 
 const KNOWN_COLOR_CODES: Record<string, string> = {
@@ -293,14 +293,14 @@ export function buildSubCategoryDesignCodeMap(
 
 /**
  * Strictly generate Level 5 Item Code (SKU)
- * With color:    ARSHOD-[DESIGN]-[COLOR]-[SIZE]  (e.g. ARSHOD-REG-NAVY-M)
- * Without color: ARSHOD-[DESIGN]-[SIZE]          (e.g. ARSHOD-PNJ-M)
+ * With color:    [PREFIX]-[DESIGN]-[COLOR]-[SIZE]  (e.g. STORE-REG-NAVY-M)
+ * Without color: [PREFIX]-[DESIGN]-[SIZE]          (e.g. STORE-PNJ-M)
  */
 export function generateSKU(
   designCodeOrName: string,
   color: string,
   size: string,
-  prefix = 'ARSHOD'
+  prefix = 'STORE'
 ): string {
   const dsnCode = sanitizeDesignCode(designCodeOrName);
   const sizeCode = sanitizeSizeCode(size);
@@ -322,7 +322,7 @@ export function resolveCollisionFreeDesignCode(
   colors: string[],
   sizes: string[],
   existingSkus: Iterable<string> = [],
-  prefix = 'ARSHOD',
+  prefix = 'STORE',
   reservedDesignCodes: Iterable<string> = []
 ): string {
   const baseCode = sanitizeDesignCode(baseDesignCodeOrName).toUpperCase();
@@ -429,7 +429,7 @@ export function sanitizeCode128BarcodeValue(raw: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
     .toUpperCase();
-  return asciiOnly || 'ARSHOD-ITEM';
+  return asciiOnly || 'STORE-ITEM';
 }
 
 /**

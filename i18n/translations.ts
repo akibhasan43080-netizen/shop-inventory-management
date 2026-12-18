@@ -8,9 +8,9 @@ export const toBanglaDigits = (num: number | string): string => {
 export const translations = {
   en: {
     // Brand
-    brandName: 'Arshod Cloth Store',
+    brandName: 'Your Store Name',
     brandTagline: 'Inventory & Stock Dashboard',
-    brandLocation: 'Shahjalal Market, Kulaura, Moulvibazar, Sylhet · Currency: BDT (৳)',
+    brandLocation: '123 Market Street, Your City · Currency: BDT (৳)',
 
     // 5-Tier Product Hierarchy
     level1Category: 'Category (Demographic)',
@@ -45,7 +45,7 @@ export const translations = {
     hierarchyPath: 'Catalog Hierarchy:',
     designCodeLabel: 'Design Code (2-4 Letters) *',
     designCodePlaceholder: 'e.g. REG, JAM, LIN',
-    strictSkuNotice: 'Strict Auto-Generated Item Code (ARSHOD-[DESIGN]-[COLOR]-[SIZE])',
+    strictSkuNotice: 'Strict Auto-Generated Item Code (PREFIX-[DESIGN]-[COLOR]-[SIZE])',
     subCategoryLabel: 'Sub-Category *',
     newSubCategoryBtn: '+ New Sub-Category',
     demographicLabel: 'Demographic Category *',
@@ -67,21 +67,21 @@ export const translations = {
     expandSidebar: 'Expand sidebar',
     navSectionMain: 'Catalog & Stock',
     navSectionOps: 'Actions & Tools',
-    sidebarTagline: 'Boutique Stockroom',
+    sidebarTagline: 'Store Stockroom',
     stockHealthy: 'Stock healthy',
     urgentAlertsShort: (count: number) => `${count} low stock`,
     toggleLanguageTooltip: 'Switch language between English and Bangla',
     quickScanLabel: 'Scan Item',
 
     // Authentication & Cloud Sync
-    authOwnerTitle: 'Arshod Cloth Store Portal',
+    authOwnerTitle: 'Store Owner Portal',
     authOwnerSub: 'Enter owner password to access inventory & live camera barcode scanner',
     authSignIn: 'Owner Sign In',
     authEmailLabel: 'Owner Email',
     authPasswordLabel: 'Owner Password',
     authSubmitSignIn: 'Sign In to Stockroom',
     authRestrictedNotice: 'Access is restricted strictly to authorized store owners.',
-    authOwnerBadge: 'Arshod Cloth Store Owner',
+    authOwnerBadge: 'Store Owner',
     authSignOutBtn: 'Sign Out / Logout',
     cloudSynced: 'Cloud Synced',
     syncing: 'Syncing...',
@@ -156,7 +156,7 @@ export const translations = {
     // Matrix Creator
     matrixKicker: 'Catalog Engineering (5-Tier Architecture)',
     matrixTitle: 'Product & Variant Matrix Creator',
-    matrixSubtitle: 'Define the Demographic Category, Sub-Category, and Product Design. The system strictly auto-generates Item Codes matching ARSHOD-[DESIGN]-[COLOR]-[SIZE].',
+    matrixSubtitle: 'Define the Demographic Category, Sub-Category, and Product Design. The system strictly auto-generates Item Codes matching [PREFIX]-[DESIGN]-[COLOR]-[SIZE].',
     parentStyleHeader: 'Product Hierarchy & Design Information',
     productTitleLabel: 'Product Design Name *',
     productTitlePlaceholder: 'e.g. Regular Panjabi or Royal Jamdani Panjabi',
@@ -236,7 +236,7 @@ export const translations = {
 
     instantLookupHeader: 'Instant Item Code (SKU) Lookup & Simulation',
     testWithDemoTags: 'Test with Active Boutique Item Codes:',
-    skuSearchPlaceholder: 'Type or paste Item Code (e.g. ARSHOD-REG-NAVY-M)...',
+    skuSearchPlaceholder: 'Type or paste Item Code (e.g. STORE-REG-NAVY-M)...',
     lookupBtn: 'Lookup Item',
 
     scannedMatchTitle: 'Item Code Matched & Verified',
@@ -268,7 +268,7 @@ export const translations = {
     deselectAll: 'Deselect All',
     cuttingGuidesNote: 'Includes dashed cutting borders for easy scissor trimming',
     noTagsSelectedPrompt: 'No item tags currently selected. Adjust filters above to preview tags.',
-    handcraftedTag: 'ARSHOD CLOTH STORE',
+    handcraftedTag: 'YOUR STORE NAME',
 
     // Inventory Catalog
     catalogKicker: 'Physical Inventory Ledger (5-Tier)',
@@ -644,9 +644,9 @@ export const translations = {
   },
   bn: {
     // Brand
-    brandName: 'আরশদ ক্লথ স্টোর',
+    brandName: 'আপনার দোকানের নাম',
     brandTagline: 'ইনভেন্টরি ও স্টক ম্যানেজমেন্ট',
-    brandLocation: 'শাহজালাল মার্কেট, কুলাউড়া, মৌলভীবাজার, সিলেট · মুদ্রা: টাকা (৳)',
+    brandLocation: '১২৩ মার্কেট রোড, আপনার শহর · মুদ্রা: টাকা (৳)',
 
     // 5-Tier Product Hierarchy
     level1Category: 'ক্যাটাগরি',
@@ -681,7 +681,7 @@ export const translations = {
     hierarchyPath: 'ক্যাটালগ স্তরবিন্যাস:',
     designCodeLabel: 'ডিজাইন কোড (২-৪ অক্ষর) *',
     designCodePlaceholder: 'যেমন: REG, JAM, LIN',
-    strictSkuNotice: 'নির্ধারিত স্বয়ংক্রিয় আইটেম কোড: ARSHOD-[DESIGN]-[COLOR]-[SIZE]',
+    strictSkuNotice: 'নির্ধারিত স্বয়ংক্রিয় আইটেম কোড: PREFIX-[DESIGN]-[COLOR]-[SIZE]',
     subCategoryLabel: 'সাব-ক্যাটাগরি *',
     newSubCategoryBtn: '+ নতুন সাব-ক্যাটাগরি',
     demographicLabel: 'মূল ক্যাটাগরি *',
@@ -703,21 +703,21 @@ export const translations = {
     expandSidebar: 'সাইডবার বড় করুন',
     navSectionMain: 'ক্যাটালগ ও স্টক',
     navSectionOps: 'অ্যাকশন ও টুলস',
-    sidebarTagline: 'বুটিক স্টক',
+    sidebarTagline: 'দোকান স্টক',
     stockHealthy: 'স্টক স্বাভাবিক',
     urgentAlertsShort: (count: number) => `${toBanglaDigits(count)}টি লো স্টক`,
     toggleLanguageTooltip: 'বাংলা ও ইংরেজির মধ্যে ভাষা পরিবর্তন করুন',
     quickScanLabel: 'স্ক্যান করুন',
 
     // Authentication & Cloud Sync
-    authOwnerTitle: 'আরশদ ক্লথ স্টোর',
+    authOwnerTitle: 'স্টোর ওনার পোর্টাল',
     authOwnerSub: 'ইনভেন্টরি ও ক্যামেরা বারকোড স্ক্যানার ব্যবহারে ওনার পাসওয়ার্ড দিয়ে প্রবেশ করুন',
     authSignIn: 'ওনার সাইন ইন',
     authEmailLabel: 'ইমেইল',
     authPasswordLabel: 'পাসওয়ার্ড',
     authSubmitSignIn: 'প্রবেশ করুন',
     authRestrictedNotice: 'অ্যাক্সেস শুধুমাত্র নিবন্ধিত মালিকের জন্য সংরক্ষিত।',
-    authOwnerBadge: 'আরশদ ক্লথ স্টোর মালিক',
+    authOwnerBadge: 'স্টোর মালিক',
     authSignOutBtn: 'লগআউট করুন',
     cloudSynced: 'ক্লাউড সিঙ্ক চালু',
     syncing: 'সিঙ্ক হচ্ছে...',
@@ -871,7 +871,7 @@ export const translations = {
 
     instantLookupHeader: 'কোড দিয়ে দ্রুত সন্ধান ও টেস্ট',
     testWithDemoTags: 'কোড দিয়ে টেস্ট করুন:',
-    skuSearchPlaceholder: 'কোড লিখুন বা পেস্ট করুন (যেমন: ARSHOD-REG-NAVY-M)...',
+    skuSearchPlaceholder: 'কোড লিখুন বা পেস্ট করুন (যেমন: STORE-REG-NAVY-M)...',
     lookupBtn: 'খুঁজুন',
 
     scannedMatchTitle: 'কোড সঠিকভাবে শনাক্ত হয়েছে',
@@ -903,7 +903,7 @@ export const translations = {
     deselectAll: 'সব বাতিল',
     cuttingGuidesNote: 'সহজে কাটার জন্য কাটিং গাইড সংযুক্ত আছে',
     noTagsSelectedPrompt: 'প্রিন্ট করার জন্য কোনো ট্যাগ নির্বাচিত হয়নি। ওপরে ফিল্টার পরিবর্তন করুন।',
-    handcraftedTag: 'আরশদ ক্লথ স্টোর',
+    handcraftedTag: 'আপনার দোকানের নাম',
 
     // Inventory Catalog
     catalogKicker: 'মজুত খতিয়ান',

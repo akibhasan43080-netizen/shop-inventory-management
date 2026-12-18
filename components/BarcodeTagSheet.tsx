@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 import AnimatedContent from './AnimatedContent';
 import { Variant, Product, ParentCategory } from '../types/inventory';
 import {
@@ -52,6 +53,7 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
 }) => {
   const { products, variants, categories, stockPieces, loadActivePiecesForVariant } = useInventory();
   const { language, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
 
   // Filter & Configuration State
   const [selectedParentCategory, setSelectedParentCategory] = useState<'ALL' | ParentCategory>('ALL');
@@ -61,7 +63,7 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
   const [tagFormat, setTagFormat] = useState<'HANGTAG' | 'COMPACT_STICKER'>('COMPACT_STICKER');
   const [printerOutputMode, setPrinterOutputMode] = useState<TagPrinterOutputMode>(() => {
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem('arshod_tag_printer_mode_v1');
+      const saved = localStorage.getItem('store_pos_tag_printer_mode_v1');
       if (saved === 'LABEL_ROLL' || saved === 'SHEET_A4') return saved;
     }
     return 'SHEET_A4';
@@ -81,6 +83,11 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
   // so Luxury Hangtags render crisp, unclipped branding on screen, print, AND offline downloaded HTML.
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const rawLogoUrl = branding.logoUrl.trim();
+    if (!rawLogoUrl) {
+      setTrimmedLogoDataUrl(null);
+      return;
+    }
     let cancelled = false;
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -108,7 +115,6 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
             const g = data[idx + 1];
             const b = data[idx + 2];
             const a = data[idx + 3];
-            // Detect non-white visible artwork pixels
             if (a > 24 && (r < 242 || g < 242 || b < 242)) {
               if (x < minX) minX = x;
               if (y < minY) minY = y;
@@ -144,11 +150,11 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
         // Keep standard image URL fallback cleanly
       }
     };
-    img.src = '/assets/aistudio/image_fa12c5a7.png';
+    img.src = rawLogoUrl;
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [branding.logoUrl]);
 
   // Available sub-categories based on selected demographic
   const availableSubCategories = useMemo(() => {
@@ -427,15 +433,16 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
             : `<div class="tag-name-spec-stacked"><div class="tag-name">${escapeTagHtml(item.product.name)}</div>${
                 specLabel ? `<div class="tag-meta">${escapeTagHtml(specLabel)}</div>` : ''
               }</div>`;
-          return `<div class="tag-card-print${isStacked ? ' tag-stacked' : ''}${isRollTag ? ' tag-roll-tag' : ''}${isSample ? ' tag-card-sample' : ''}">${verticalUidHtml}${sampleBanner}<div style="width:100%;text-align:center;display:flex;flex-direction:column;align-items:center;min-width:0;flex-shrink:0"><div class="tag-brand">${escapeTagHtml(t.brandName)}</div>${nameSpecHtml}</div><div class="tag-barcode-wrap">${svgMarkup}<div class="tag-uid-sku"><div class="tag-sku-line${isLongSku ? ' tag-sku-long' : ''}">${escapeTagHtml(displayCode)}</div></div></div><div class="tag-price">${escapeTagHtml(priceLabel)}</div></div>`;
+          return `<div class="tag-card-print${isStacked ? ' tag-stacked' : ''}${isRollTag ? ' tag-roll-tag' : ''}${isSample ? ' tag-card-sample' : ''}">${verticalUidHtml}${sampleBanner}<div style="width:100%;text-align:center;display:flex;flex-direction:column;align-items:center;min-width:0;flex-shrink:0"><div class="tag-brand">${escapeTagHtml(branding.storeName)}</div>${nameSpecHtml}</div><div class="tag-barcode-wrap">${svgMarkup}<div class="tag-uid-sku"><div class="tag-sku-line${isLongSku ? ' tag-sku-long' : ''}">${escapeTagHtml(displayCode)}</div></div></div><div class="tag-price">${escapeTagHtml(priceLabel)}</div></div>`;
         }
 
         const sampleBanner = isSample
           ? `<div class="tag-sample-banner">${escapeTagHtml(language === 'bn' ? 'SAMPLE TAG · নমুনা (বিক্রির জন্য নয়)' : 'SAMPLE TAG · NOT FOR SALE')}</div>`
           : '';
-        const hangtagHeaderHtml = trimmedLogoDataUrl
-          ? `<div class="tag-logo-wrap"><img class="tag-logo-img" src="${trimmedLogoDataUrl}" alt="${escapeTagHtml(t.brandName)}" /></div>`
-          : `<div class="tag-brand">${escapeTagHtml(t.brandName)}</div>`;
+        const resolvedHangtagLogo = trimmedLogoDataUrl || branding.logoUrl.trim();
+        const hangtagHeaderHtml = resolvedHangtagLogo
+          ? `<div class="tag-logo-wrap"><img class="tag-logo-img" src="${escapeTagHtml(resolvedHangtagLogo)}" alt="${escapeTagHtml(branding.storeName)}" /></div>`
+          : `<div class="tag-brand">${escapeTagHtml(branding.storeName)}</div>`;
         const hangtagUidHtml = !isSample && !isRollTag && card.pieceUid
           ? `<div class="tag-hangtag-uid">UID: ${escapeTagHtml(card.pieceUid)}</div>`
           : '';
@@ -458,7 +465,7 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
       tagFormat,
       printerOutputMode,
       language,
-      brandName: t.brandName,
+      brandName: branding.storeName,
     });
 
     if (isFallback) {
@@ -751,7 +758,7 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
                   const next = e.target.value as TagPrinterOutputMode;
                   setPrinterOutputMode(next);
                   if (typeof localStorage !== 'undefined') {
-                    localStorage.setItem('arshod_tag_printer_mode_v1', next);
+                    localStorage.setItem('store_pos_tag_printer_mode_v1', next);
                   }
                 }}
                 className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#DDD3C4] rounded-xs text-[#1F1914] outline-none"
@@ -862,7 +869,8 @@ export const BarcodeTagSheet: React.FC<BarcodeTagSheetProps> = ({
                   format={tagFormat}
                   isSelected={selectedCardKeys.has(card.key)}
                   onToggleSelect={toggleSelectCard}
-                  logoSrc={trimmedLogoDataUrl}
+                  logoSrc={trimmedLogoDataUrl || branding.logoUrl.trim() || null}
+                  brandName={branding.storeName}
                   t={t}
                   language={language}
                   formatNumber={formatNumber}
@@ -910,6 +918,7 @@ interface BarcodeTagItemProps {
   isSelected: boolean;
   onToggleSelect: (cardKey: string) => void;
   logoSrc: string | null;
+  brandName: string;
   t: any;
   language: 'en' | 'bn';
   formatNumber: (val: number | string) => string;
@@ -921,12 +930,17 @@ const BarcodeTagItem: React.FC<BarcodeTagItemProps> = React.memo(({
   isSelected,
   onToggleSelect,
   logoSrc,
+  brandName,
   t,
   language,
   formatNumber,
 }) => {
   const { item, barcodeValue, displayCode, pieceUid, isSample } = card;
   const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoSrc]);
   const barcodeHostRef = useRef<HTMLDivElement | null>(null);
   const isGauge = isGaugeParentCategory(item.parentCategory);
   const isRollTag = !isSample && isGauge;
@@ -1001,7 +1015,7 @@ const BarcodeTagItem: React.FC<BarcodeTagItemProps> = React.memo(({
               language === 'bn' ? 'text-[10.5px] !tracking-normal' : 'text-[9.5px] !tracking-[0.02em]'
             }`}
           >
-            {t.brandName}
+            {brandName}
           </div>
 
           {!isStacked ? (
@@ -1097,22 +1111,18 @@ const BarcodeTagItem: React.FC<BarcodeTagItemProps> = React.memo(({
 
       {/* Brand Logo Header */}
       <div className="tag-logo-wrap text-center pb-1.5 mb-0.5">
-        {!logoFailed ? (
+        {logoSrc && !logoFailed ? (
           <div className="w-36 h-11 mx-auto flex items-center justify-center overflow-hidden">
             <img
-              src={logoSrc || '/assets/aistudio/image_fa12c5a7.png'}
-              alt={t.brandName}
+              src={logoSrc}
+              alt={brandName}
               onError={() => setLogoFailed(true)}
-              className={
-                logoSrc
-                  ? 'tag-logo-img max-w-full max-h-full w-auto h-auto object-contain'
-                  : 'tag-logo-img w-full h-full object-contain'
-              }
+              className="tag-logo-img max-w-full max-h-full w-auto h-auto object-contain"
             />
           </div>
         ) : (
           <div className="tag-brand font-serif-luxury font-extrabold text-sm uppercase tracking-wider text-[#000000]">
-            {t.brandName}
+            {brandName}
           </div>
         )}
       </div>

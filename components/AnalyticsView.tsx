@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
 import { useDebounce, SEARCH_DEBOUNCE_MS } from '../hooks/useDebounce';
 import { BdtPrice } from './BdtPrice';
 import AnimatedContent from './AnimatedContent';
@@ -55,7 +56,7 @@ import {
   Loader2,
   ArrowLeftRight
 } from 'lucide-react';
-import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
+import type { AuditLogCursor } from '../services/auditLogsPagination';
 import {
   AuditLogDetailModal,
   EnrichedAuditLogData,
@@ -150,6 +151,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   const { hasFirebaseSession, isOwnerAdmin } = useAuth();
   const { language, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
 
   const auditTrailSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -208,7 +210,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     matches: EnrichedAuditLogData[];
   }>({ active: false, scanning: false, scanned: 0, matches: [] });
 
-  const pageAnchorsRef = useRef<Map<number, PageCursorAnchor<QueryDocumentSnapshot<DocumentData>>>>(new Map());
+  const pageAnchorsRef = useRef<Map<number, PageCursorAnchor<AuditLogCursor>>>(new Map());
   const pageRowsCacheRef = useRef<Map<number, InventoryLog[]>>(new Map());
   const filteredPagerRef = useRef<Map<string, FilteredPagerState>>(new Map());
 
@@ -1238,7 +1240,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
 
     downloadHtmlReport({
-      filenamePrefix: `arshod-analytics-summary-${periodFileSlug}`,
+      filenamePrefix: `${branding.slug}-analytics-summary-${periodFileSlug}`,
       title: isBn ? 'হিসাব নিকাশ ও সারসংক্ষেপ রিপোর্ট' : 'Executive Analytics & Summary Report',
       subtitle: isBn
         ? 'বিক্রয় আয়, ক্যাশ ড্রয়ার ব্যালেন্স, স্টক মূল্যায়ন, ডিসকাউন্ট, বাকি হিসাব ও স্টক পরিবর্তন হিস্ট্রির সম্পূর্ণ অফলাইন বিবরণী।'
@@ -1383,7 +1385,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     ]);
 
     downloadHtmlReport({
-      filenamePrefix: `arshod-cash-drawer-ledger-${periodFileSlug}`,
+      filenamePrefix: `${branding.slug}-cash-drawer-ledger-${periodFileSlug}`,
       title: isBn ? 'ক্যাশ ড্রয়ার হিসাব খাতা' : 'Cash Drawer Account Ledger',
       subtitle: isBn
         ? 'নগদ আয়, দৈনন্দিন ব্যয় ও ক্রমবর্ধমান ক্যাশ ড্রয়ার ব্যালেন্সের সম্পূর্ণ বিবরণী।'
@@ -1549,7 +1551,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       : '';
 
     downloadHtmlReport({
-      filenamePrefix: `arshod-audit-trail-${auditScope === 'ALL_TIME' ? 'all-time' : periodFileSlug}${isPagedSnapshot ? `-p${auditPageRange.page}` : ''}`,
+      filenamePrefix: `${branding.slug}-audit-trail-${auditScope === 'ALL_TIME' ? 'all-time' : periodFileSlug}${isPagedSnapshot ? `-p${auditPageRange.page}` : ''}`,
       title: isBn ? 'অডিট ট্রেইল ও স্টক লেনদেন রিপোর্ট' : 'Audit Trail & Stock Movements Report',
       subtitle: isBn
         ? 'প্রতিটি বিক্রয়, রিস্টক, রিটার্ন, মূল্য ও ক্রেতার বিবরণের বিস্তারিত ইতিহাস।'
@@ -1684,7 +1686,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     ]);
 
     downloadHtmlReport({
-      filenamePrefix: 'arshod-stock-catalog',
+      filenamePrefix: `${branding.slug}-stock-catalog`,
       title: isBn ? 'সম্পূর্ণ স্টক ক্যাটালগ ও মূল্যায়ন' : 'Full Stock Catalog & Valuation',
       subtitle: isBn
         ? 'সকল ডিজাইন, সাইজ/রোল, রঙ, মজুত সংখ্যা এবং পাইকারি ও খুচরা মূল্যের পূর্ণাঙ্গ তালিকা।'
@@ -1768,7 +1770,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     ]);
 
     downloadHtmlReport({
-      filenamePrefix: `arshod-due-ledger-${periodFileSlug}`,
+      filenamePrefix: `${branding.slug}-due-ledger-${periodFileSlug}`,
       title: isBn ? 'বাকি খাতা ও বকেয়া রিপোর্ট' : 'Credit & Due Ledger Report',
       subtitle: isBn
         ? 'ক্রেতাভিত্তিক মোট বিল, জমাকৃত টাকা এবং বকেয়া ব্যালেন্সের বিস্তারিত হিসাব।'

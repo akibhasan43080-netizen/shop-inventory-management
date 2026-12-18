@@ -109,7 +109,7 @@ const THERMAL_USB_FILTERS: Array<Record<string, unknown>> = [
   { vendorId: 0x0dd4 },   // Custom Engineering
 ];
 
-const PREF_TRANSPORT_KEY = 'arshod_direct_printer_transport_v1';
+const PREF_TRANSPORT_KEY = 'store_pos_direct_printer_transport_v1';
 
 let activeSerialPort: SerialPortLike | null = null;
 let activeUsbDevice: USBDeviceLike | null = null;

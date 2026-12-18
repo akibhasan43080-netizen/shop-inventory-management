@@ -72,7 +72,7 @@ test('Bangla auto-generated sale and return memos remain 100% parseable by ledge
 
 test('HTML Stock Movement History report applies nowrap on Type column and prevents mid-word Bengali breaks', () => {
   const html = buildHtmlReportDocument({
-    filenamePrefix: 'arshod-analytics-summary-today',
+    filenamePrefix: 'store-analytics-summary-today',
     title: 'হিসাব নিকাশ ও সারসংক্ষেপ রিপোর্ট',
     language: 'bn',
     orientation: 'landscape',
@@ -92,7 +92,7 @@ test('HTML Stock Movement History report applies nowrap on Type column and preve
           'মাধ্যম ও ক্রেতা',
         ],
         rows: [
-          ['Nov 29, 2026, 02:10 PM', '—', 'রিস্টক', 'Regular Panjabi (M / Navy)', 'ARSHOD-TEST-M', '+১০', '০ → ১০', '—', '৳ ৫,০০০', '—'],
+          ['Nov 29, 2026, 02:10 PM', '—', 'রিস্টক', 'Regular Panjabi (M / Navy)', 'STORE-TEST-M', '+১০', '০ → ১০', '—', '৳ ৫,০০০', '—'],
         ],
         monoColumns: [1, 4],
         nowrapColumns: [2],

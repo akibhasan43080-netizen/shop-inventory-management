@@ -5,8 +5,8 @@ import { formatMoney, formatPaymentMode, formatReceiptTimestamp } from './therma
 
 const SAMPLE_RECEIPT = {
   uniqueBillRecordNo: 'REC-123456',
-  productNameOrSP: 'Royal Regalia Panjabi (Staff)',
-  sku: 'ARSHOD-REG-NAVY-M (M/Navy)',
+  productNameOrSP: 'Sample Garment Panjabi (Staff)',
+  sku: 'STORE-REG-NAVY-M (M/Navy)',
   quantity: 1,
   unitPrice: 3200,
   subTotal: 3200,
@@ -41,7 +41,7 @@ test('buildReceiptHtmlDocument embeds selected paper @page rules and escaped rec
   const htmlBn = buildReceiptHtmlDocument(SAMPLE_RECEIPT, '80mm', 'bn');
   assert.ok(htmlBn.includes('<html lang="bn">'));
   assert.ok(htmlBn.includes('বিক্রয় মেমো'));
-  assert.ok(htmlBn.includes('আরশদ ক্লথ স্টোর'));
+  assert.ok(htmlBn.includes('আপনার দোকানের নাম'));
   assert.ok(htmlBn.includes('সর্বমোট: ৩,০০০.০০'));
   assert.ok(htmlBn.includes('মাধ্যম: ক্যাশ'));
   assert.ok(!htmlBn.includes('Sales Memo'));
@@ -64,7 +64,7 @@ test('thermalPrint money, timestamp, and payment mode helpers respect language m
 test('buildReceiptHtmlDocument expands naturally for 15+ item rows without clipping summary or footer', () => {
   const manyItems = Array.from({ length: 15 }, (_, idx) => ({
     productName: `Boutique Item ${idx + 1}`,
-    sku: `ARSHOD-ITEM-${idx + 1}-L`,
+    sku: `STORE-ITEM-${idx + 1}-L`,
     spec: 'L/Ivory',
     quantity: 1,
     unitPrice: 1000,

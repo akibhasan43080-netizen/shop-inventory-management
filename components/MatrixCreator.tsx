@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 import {
   generateVariantMatrix,
   STANDARD_SIZES,
@@ -75,6 +76,7 @@ export const MatrixCreator: React.FC<MatrixCreatorProps> = ({ setActiveTab, onPr
   } = useInventory();
   const { isOwnerAdmin } = useAuth();
   const { language, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
 
   // Sub-category translation helper
   const getSubCategoryLabel = (name: string) =>
@@ -200,10 +202,10 @@ export const MatrixCreator: React.FC<MatrixCreatorProps> = ({ setActiveTab, onPr
       parsedColors,
       probeSizes,
       existingSkus,
-      'ARSHOD',
+      branding.skuPrefix,
       reservedDesignCodes
     );
-  }, [baseDesignCode, selectedSizes, parsedColors, existingSkus, reservedDesignCodes, isFabricCategory]);
+  }, [baseDesignCode, selectedSizes, parsedColors, existingSkus, branding.skuPrefix, reservedDesignCodes, isFabricCategory]);
 
   const isCodeDisambiguated = Boolean(designCode && baseDesignCode && designCode !== baseDesignCode);
 
@@ -358,6 +360,7 @@ export const MatrixCreator: React.FC<MatrixCreatorProps> = ({ setActiveTab, onPr
       defaultMinAlert,
       existingSkus,
       reservedDesignCodes,
+      skuPrefix: branding.skuPrefix,
       isGauge: isFabricCategory,
     });
 
@@ -404,6 +407,7 @@ export const MatrixCreator: React.FC<MatrixCreatorProps> = ({ setActiveTab, onPr
     defaultMinAlert,
     existingSkus,
     reservedDesignCodes,
+    branding.skuPrefix,
     isFabricCategory,
   ]);
 
@@ -1851,7 +1855,11 @@ export const MatrixCreator: React.FC<MatrixCreatorProps> = ({ setActiveTab, onPr
                 </h2>
                 <div className="flex items-center gap-1.5 text-xs text-[#8C7A6B]">
                   <Lock className="w-3 h-3 text-[#059669]" />
-                  <span className="font-medium text-[#059669]">{t.strictSkuNotice}</span>
+                  <span className="font-medium text-[#059669]">
+                    {language === 'bn'
+                      ? `স্বয়ংক্রিয় আইটেম কোড: ${branding.skuPrefix}-[DESIGN]-[COLOR]-[SIZE]`
+                      : `Strict Auto-Generated Item Code (${branding.skuPrefix}-[DESIGN]-[COLOR]-[SIZE])`}
+                  </span>
                 </div>
               </div>
             </div>

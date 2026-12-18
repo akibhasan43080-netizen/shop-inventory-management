@@ -1,11 +1,11 @@
 /**
- * Data models for Arshod Clothing Inventory Management
+ * Data models for Store Inventory Management
  * Implements 5-Tier Product Catalog Structure:
  * Level 1: Category (Demographic: Male, Female, Boys, Girls, Kids)
  * Level 2: Sub-Category (Garment silhouette: Panjabi, Shirts, Sharee, Kurti, etc.)
  * Level 3: Product Design (Artisanal line/model: Regular Panjabi, Jamdani Silk Panjabi, etc.)
  * Level 4: Product Type (Size & Color variant combination: e.g. Regular Panjabi · M · Navy)
- * Level 5: Item Code / SKU (e.g. ARSHOD-REG-NAVY-M tied directly to physical units in stock)
+ * Level 5: Item Code / SKU (e.g. STORE-REG-NAVY-M tied directly to physical units in stock)
  */
 
 export type ParentCategory = 'MALE' | 'FEMALE' | 'BOYS' | 'GIRLS' | 'KIDS' | 'FABRIC';
@@ -36,7 +36,7 @@ export interface Product {
 export interface Variant {
   id: string;
   product_id: string; // References Product (Design)
-  sku: string; // Level 5 Item Code, strictly e.g. ARSHOD-REG-NAVY-M
+  sku: string; // Level 5 Item Code, strictly e.g. STORE-REG-NAVY-M
   barcode_value?: string; // Optional custom/legacy barcode value if distinct from SKU
   size: string; // S, M, L, XL, XXL, Custom, Free Size, or গজ (Gauge)
   color: string; // Navy, Ivory Cream, Sky Blue, etc.

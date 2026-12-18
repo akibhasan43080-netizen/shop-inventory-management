@@ -29,23 +29,27 @@ test('sanitizeDesignCode extracts clean uppercase abbreviations', () => {
 });
 
 test('generateSKU formats exact 5-tier Item Code matching diagram', () => {
-  // Diagram example: Regular Punjabi • M • Navy -> ARSHOD-REG-NAVY-M
+  // Diagram example: Regular Punjabi • M • Navy -> STORE-REG-NAVY-M
   const sku1 = generateSKU('Regular Panjabi', 'Navy', 'M');
-  assert.equal(sku1, 'ARSHOD-REG-NAVY-M');
+  assert.equal(sku1, 'STORE-REG-NAVY-M');
 
-  // Jamdani Panjabi • L • Ivory Cream -> ARSHOD-JAM-IVR-L
+  // Jamdani Panjabi • L • Ivory Cream -> STORE-JAM-IVR-L
   const sku2 = generateSKU('Jamdani Panjabi', 'Ivory Cream', 'L');
-  assert.equal(sku2, 'ARSHOD-JAM-IVR-L');
+  assert.equal(sku2, 'STORE-JAM-IVR-L');
 
   // Direct design code: REG • M • Navy
   const sku3 = generateSKU('REG', 'Navy', 'M');
-  assert.equal(sku3, 'ARSHOD-REG-NAVY-M');
+  assert.equal(sku3, 'STORE-REG-NAVY-M');
+
+  // Custom brand SKU prefix
+  const customSku = generateSKU('Regular Panjabi', 'Navy', 'M', 'VLM');
+  assert.equal(customSku, 'VLM-REG-NAVY-M');
 });
 
 test('ensureUniqueSKUs handles duplicates correctly', () => {
-  const duplicates = ['ARSHOD-REG-NAVY-M', 'ARSHOD-REG-NAVY-M', 'ARSHOD-REG-NAVY-L'];
+  const duplicates = ['STORE-REG-NAVY-M', 'STORE-REG-NAVY-M', 'STORE-REG-NAVY-L'];
   const unique = ensureUniqueSKUs(duplicates);
-  assert.deepEqual(unique, ['ARSHOD-REG-NAVY-M', 'ARSHOD-REG-NAVY-M-2', 'ARSHOD-REG-NAVY-L']);
+  assert.deepEqual(unique, ['STORE-REG-NAVY-M', 'STORE-REG-NAVY-M-2', 'STORE-REG-NAVY-L']);
 });
 
 test('generateVariantMatrix computes Cartesian product of sizes and colors', () => {
@@ -67,8 +71,8 @@ test('generateVariantMatrix computes Cartesian product of sizes and colors', () 
   assert.equal(rows[0].selected, true);
   
   // Verify strict SKU format
-  assert.ok(rows.every(r => r.sku.startsWith('ARSHOD-REG-')));
-  assert.ok(rows.some(r => r.sku === 'ARSHOD-REG-NAVY-M'));
+  assert.ok(rows.every(r => r.sku.startsWith('STORE-REG-')));
+  assert.ok(rows.some(r => r.sku === 'STORE-REG-NAVY-M'));
 });
 
 test('sanitizeSizeCode handles Bengali numerals, Free Size, and custom sizes', () => {
@@ -93,10 +97,10 @@ test('generateVariantMatrix guarantees unique SKUs for custom and Bengali sizes'
   assert.equal(rows.length, 4);
   const skus = rows.map(r => r.sku);
   assert.equal(new Set(skus).size, 4);
-  assert.ok(skus.includes('ARSHOD-REG-NAVY-38'));
-  assert.ok(skus.includes('ARSHOD-REG-NAVY-40'));
-  assert.ok(skus.includes('ARSHOD-REG-NAVY-3XL'));
-  assert.ok(skus.includes('ARSHOD-REG-NAVY-XXL'));
+  assert.ok(skus.includes('STORE-REG-NAVY-38'));
+  assert.ok(skus.includes('STORE-REG-NAVY-40'));
+  assert.ok(skus.includes('STORE-REG-NAVY-3XL'));
+  assert.ok(skus.includes('STORE-REG-NAVY-XXL'));
 });
 
 test('calculateMetrics calculates total styles, physical units, and valuation in BDT', () => {
@@ -127,7 +131,7 @@ test('calculateMetrics calculates total styles, physical units, and valuation in
     {
       id: 'v1',
       product_id: 'p1',
-      sku: 'ARSHOD-REG-NAVY-M',
+      sku: 'STORE-REG-NAVY-M',
       size: 'M',
       color: 'Navy',
       price: 3200,
@@ -138,7 +142,7 @@ test('calculateMetrics calculates total styles, physical units, and valuation in
     {
       id: 'v2',
       product_id: 'p1',
-      sku: 'ARSHOD-REG-NAVY-L',
+      sku: 'STORE-REG-NAVY-L',
       size: 'L',
       color: 'Navy',
       price: 3200,
@@ -149,7 +153,7 @@ test('calculateMetrics calculates total styles, physical units, and valuation in
     {
       id: 'v3',
       product_id: 'p2',
-      sku: 'ARSHOD-MUS-MRN-FREE',
+      sku: 'STORE-MUS-MRN-FREE',
       size: 'Free Size',
       color: 'Crimson Maroon',
       price: 12500,
@@ -171,7 +175,7 @@ test('applyStockChange reduces quantity on SALE and creates audit log', () => {
   const variant: Variant = {
     id: 'v-test',
     product_id: 'p-test',
-    sku: 'ARSHOD-REG-NAVY-M',
+    sku: 'STORE-REG-NAVY-M',
     size: 'M',
     color: 'Navy',
     price: 3200,
@@ -192,7 +196,7 @@ test('applyStockChange increases quantity on RESTOCK', () => {
   const variant: Variant = {
     id: 'v-test',
     product_id: 'p-test',
-    sku: 'ARSHOD-REG-NAVY-M',
+    sku: 'STORE-REG-NAVY-M',
     size: 'M',
     color: 'Navy',
     price: 3200,
@@ -209,14 +213,14 @@ test('applyStockChange increases quantity on RESTOCK', () => {
 });
 
 test('generateSKU omits color segment cleanly when color is blank', () => {
-  assert.equal(generateSKU('Panjabi', '', 'M'), 'ARSHOD-PAN-M');
-  assert.equal(generateSKU('PNJ', '   ', 'L'), 'ARSHOD-PNJ-L');
+  assert.equal(generateSKU('Panjabi', '', 'M'), 'STORE-PAN-M');
+  assert.equal(generateSKU('PNJ', '   ', 'L'), 'STORE-PNJ-L');
   assert.equal(formatVariantSpec('M', ''), 'M');
   assert.equal(formatVariantSpec('M', 'Navy'), 'M · Navy');
 });
 
 test('resolveCollisionFreeDesignCode increments design code to avoid SKU collisions across batches', () => {
-  const existingSkus = ['ARSHOD-PNJ-S', 'ARSHOD-PNJ-M', 'ARSHOD-PNJ2-M'];
+  const existingSkus = ['STORE-PNJ-S', 'STORE-PNJ-M', 'STORE-PNJ2-M'];
   const code = resolveCollisionFreeDesignCode('PNJ', [], ['S', 'M', 'L'], existingSkus);
   assert.equal(code, 'PNJ3');
 });
@@ -229,7 +233,7 @@ test('generateVariantMatrix supports optional empty colors and per-size inline q
     sizes: ['S', 'M', 'L'],
     colors: [],
     sizeQuantities: { S: 2, M: 4, L: 1 },
-    existingSkus: ['ARSHOD-PNJ-S', 'ARSHOD-PNJ-M'],
+    existingSkus: ['STORE-PNJ-S', 'STORE-PNJ-M'],
   });
 
   assert.equal(rows.length, 3);
@@ -237,11 +241,21 @@ test('generateVariantMatrix supports optional empty colors and per-size inline q
   assert.deepEqual(
     rows.map(r => ({ size: r.size, color: r.color, qty: r.stock_quantity, sku: r.sku })),
     [
-      { size: 'S', color: '', qty: 2, sku: 'ARSHOD-PNJ2-S' },
-      { size: 'M', color: '', qty: 4, sku: 'ARSHOD-PNJ2-M' },
-      { size: 'L', color: '', qty: 1, sku: 'ARSHOD-PNJ2-L' },
+      { size: 'S', color: '', qty: 2, sku: 'STORE-PNJ2-S' },
+      { size: 'M', color: '', qty: 4, sku: 'STORE-PNJ2-M' },
+      { size: 'L', color: '', qty: 1, sku: 'STORE-PNJ2-L' },
     ]
   );
+
+  const customRows = generateVariantMatrix({
+    productName: 'Panjabi',
+    designCode: 'REG',
+    skuPrefix: 'VLM',
+    basePrice: 3200,
+    sizes: ['M'],
+    colors: ['Navy'],
+  });
+  assert.equal(customRows[0].sku, 'VLM-REG-NAVY-M');
 });
 
 test('custom size retention normalizes, deduplicates, and merges with standard sizes', () => {

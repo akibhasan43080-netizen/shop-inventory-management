@@ -72,7 +72,7 @@ test('FABRIC parent category resolves to GAUGE unit and skips StockPiece trackin
 test('FABRIC matrix generation creates GAJ roll SKUs, uses gauge amounts as size, and produces zero StockPieces', () => {
   assert.equal(sanitizeSizeCode('থান ১ (গজ)'), 'GAJ1');
   assert.equal(sanitizeSizeCode('Roll 2 Gauge'), 'GAJ2');
-  assert.equal(generateSKU('CHT', 'Maroon', 'থান ১ (গজ)'), 'ARSHOD-CHT-MRN-GAJ1');
+  assert.equal(generateSKU('CHT', 'Maroon', 'থান ১ (গজ)'), 'STORE-CHT-MRN-GAJ1');
 
   const rows = generateVariantMatrix({
     productName: 'বাটিক ছিট কাপড়',
@@ -90,10 +90,10 @@ test('FABRIC matrix generation creates GAJ roll SKUs, uses gauge amounts as size
   });
 
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].sku, 'ARSHOD-BTK-MRN-GAJ1');
+  assert.equal(rows[0].sku, 'STORE-BTK-MRN-GAJ1');
   assert.equal(rows[0].stock_quantity, 50);
   assert.equal(rows[0].min_stock_alert, 10);
-  assert.equal(rows[1].sku, 'ARSHOD-BTK-MRN-GAJ2');
+  assert.equal(rows[1].sku, 'STORE-BTK-MRN-GAJ2');
   assert.equal(rows[1].stock_quantity, 30.5);
 
   const prodGarment: Product = {
@@ -121,7 +121,7 @@ test('FABRIC matrix generation creates GAJ roll SKUs, uses gauge amounts as size
   const varGarment: Variant = {
     id: 'v-garment',
     product_id: 'p-garment',
-    sku: 'ARSHOD-REG-NAVY-M',
+    sku: 'STORE-REG-NAVY-M',
     size: 'M',
     color: 'Navy',
     price: 2000,

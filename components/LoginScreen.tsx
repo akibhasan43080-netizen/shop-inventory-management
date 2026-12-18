@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
+import { BrandLogo } from './BrandLogo';
 import { banglaToEnglishDigits } from '../utils/banglaInput';
 import { 
   Lock, 
@@ -21,6 +23,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 export const LoginScreen: React.FC = () => {
   const { signInAdmin, loginAsStaff, resetPassword, pinLockoutSeconds } = useAuth();
   const { language, toggleLanguage, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
 
   const [activeMode, setActiveMode] = useState<'staff' | 'admin'>('staff');
   
@@ -147,19 +150,15 @@ export const LoginScreen: React.FC = () => {
       {/* Top Header: Brand Logo + Language Switcher */}
       <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-14 h-9 sm:w-16 sm:h-10 rounded-xs bg-white border border-[#E8E2D9] flex items-center justify-center shadow-2xs overflow-hidden shrink-0">
-            <img
-              src="/assets/aistudio/image_fa12c5a7.png"
-              alt={t.brandName}
-              className="w-full h-full object-cover object-center"
-            />
+          <div className="w-12 h-9 sm:w-14 sm:h-10 rounded-xs bg-white border border-[#E8E2D9] flex items-center justify-center shadow-2xs overflow-hidden shrink-0">
+            <BrandLogo textClassName="text-xs sm:text-sm" />
           </div>
           <div className="min-w-0">
             <span className="font-serif-luxury text-base sm:text-xl font-bold tracking-tight text-[#1F1914] block leading-tight truncate">
-              {t.brandName}
+              {branding.storeName}
             </span>
             <span className="text-[10px] text-[#8C7A6B] tracking-wider uppercase font-medium block truncate">
-              {t.brandTagline}
+              {branding.tagline}
             </span>
           </div>
         </div>
@@ -185,15 +184,13 @@ export const LoginScreen: React.FC = () => {
         <div className="bg-[#FFFFFF] border border-[#E8E2D9] rounded-sm shadow-xl p-4 sm:p-5 relative text-[#1F1914]">
           {/* Card Header & Logo */}
           <div className="text-center pb-3 border-b border-[#F0EBE1]">
-            <div className="w-24 h-10 sm:w-28 sm:h-11 rounded-sm bg-white border border-[#E8E2D9] flex items-center justify-center mx-auto mb-2 shadow-xs overflow-hidden">
-              <img
-                src="/assets/aistudio/image_fa12c5a7.png"
-                alt={t.brandName}
-                className="w-full h-full object-cover object-center"
-              />
+            <div className="w-20 h-10 sm:w-24 sm:h-11 rounded-sm bg-white border border-[#E8E2D9] flex items-center justify-center mx-auto mb-2 shadow-xs overflow-hidden">
+              <BrandLogo textClassName="text-sm sm:text-base" />
             </div>
             <h1 className="font-serif-luxury text-lg sm:text-xl font-bold text-[#1F1914] leading-tight">
-              {activeMode === 'staff' ? t.staffPinTitle : t.authOwnerTitle}
+              {activeMode === 'staff'
+                ? t.staffPinTitle
+                : `${branding.storeName}${language === 'en' ? ' Portal' : ''}`}
             </h1>
             <p className="text-[11.5px] text-[#8C7A6B] mt-1 max-w-xs mx-auto leading-snug">
               {activeMode === 'staff' ? t.staffPinSub : t.authOwnerSub}
@@ -369,7 +366,7 @@ export const LoginScreen: React.FC = () => {
                       autoComplete="username"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="owner@gmail.com"
+                      placeholder="owner@example.com"
                       className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-xs bg-[#FAF8F5] border border-[#DDD3C4] rounded-xs text-[#1F1914] placeholder-[#A89A8D] focus:outline-none focus:border-[#2C241E] focus:ring-1 focus:ring-[#2C241E] transition-all font-mono"
                     />
                   </div>
@@ -433,9 +430,9 @@ export const LoginScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Boutique Location Footer */}
+      {/* Store Location Footer */}
       <div className="max-w-md w-full mx-auto text-center text-xs text-[#8C7A6B]">
-        <span>{t.brandLocation}</span>
+        <span>{branding.locationWithCurrency}</span>
       </div>
     </div>
   );

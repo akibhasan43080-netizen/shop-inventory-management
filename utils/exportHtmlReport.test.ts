@@ -41,7 +41,7 @@ test('formatBanglaCalendarDate converts Gregorian dates accurately using Banglad
 
 test('buildHtmlReportDocument generates offline-only standalone HTML with Print / PDF button', () => {
   const html = buildHtmlReportDocument({
-    filenamePrefix: 'arshod-test-report',
+    filenamePrefix: 'store-test-report',
     title: 'Executive Summary <Report>',
     subtitle: 'Offline financial snapshot',
     language: 'en',
@@ -74,10 +74,10 @@ test('buildHtmlReportDocument generates offline-only standalone HTML with Print 
   assert.ok(html.includes('@media print'));
   assert.ok(html.includes('.no-print'));
 
-  // Brand name appears strictly ONCE in <body>, updated Sylhet location, and Bangla calendar date shown
+  // Brand name appears strictly ONCE in <body>, customizable location placeholder, and Bangla calendar date shown
   const bodyHtml = html.slice(html.indexOf('<body>'));
-  assert.equal((bodyHtml.match(/Arshod Cloth Store/g) || []).length, 1);
-  assert.ok(bodyHtml.includes('Shahjalal Market, Kulaura, Moulvibazar, Sylhet'));
+  assert.equal((bodyHtml.match(/Your Store Name/g) || []).length, 1);
+  assert.ok(bodyHtml.includes('123 Market Street, Your City'));
   assert.ok(bodyHtml.includes('9 Ogrohayon 1433 BS'));
 
   // Proper HTML escaping of user/dynamic data
@@ -93,7 +93,7 @@ test('buildHtmlReportDocument generates offline-only standalone HTML with Print 
 
 test('buildHtmlReportDocument supports Bangla multi-section reports and empty state', () => {
   const html = buildHtmlReportDocument({
-    filenamePrefix: 'arshod-bn-summary',
+    filenamePrefix: 'store-bn-summary',
     title: 'অ্যানালিটিক্স ও সারসংক্ষেপ রিপোর্ট',
     language: 'bn',
     periodLabel: 'আজকের হিসাব',
@@ -115,8 +115,8 @@ test('buildHtmlReportDocument supports Bangla multi-section reports and empty st
 
   const bodyHtml = html.slice(html.indexOf('<body>'));
   assert.ok(html.includes('<html lang="bn">'));
-  assert.equal((bodyHtml.match(/আরশদ ক্লথ স্টোর/g) || []).length, 1);
-  assert.ok(bodyHtml.includes('শাহজালাল মার্কেট, কুলাউড়া, মৌলভীবাজার, সিলেট'));
+  assert.equal((bodyHtml.match(/আপনার দোকানের নাম/g) || []).length, 1);
+  assert.ok(bodyHtml.includes('১২৩ মার্কেট রোড, আপনার শহর'));
   assert.ok(bodyHtml.includes('১২ অগ্রহায়ণ ১৪৩৩ বঙ্গাব্দ'));
   assert.ok(html.includes('প্রিন্ট / PDF ডাউনলোড'));
   assert.ok(html.includes('ক্যাটাগরিভিত্তিক স্টক ও বিক্রয়'));
@@ -126,7 +126,7 @@ test('buildHtmlReportDocument supports Bangla multi-section reports and empty st
 
 test('buildHtmlReportDocument renders horizontal note sub-rows beneath parent rows', () => {
   const html = buildHtmlReportDocument({
-    filenamePrefix: 'arshod-audit-test',
+    filenamePrefix: 'store-audit-test',
     title: 'Audit Trail',
     language: 'bn',
     headers: ['তারিখ', 'রশিদ #', 'পোশাকের নাম', 'মোট বিল'],

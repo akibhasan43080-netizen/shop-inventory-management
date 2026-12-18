@@ -6,7 +6,7 @@ export interface BeforeInstallPromptEvent extends Event {
 }
 
 type WindowWithPwaPrompt = Window & {
-  __arshodDeferredPwaPrompt?: BeforeInstallPromptEvent | null;
+  __storeDeferredPwaPrompt?: BeforeInstallPromptEvent | null;
 };
 
 export function checkIsStandaloneMode(): boolean {
@@ -26,7 +26,7 @@ export function checkIsIOSDevice(): boolean {
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() => {
     if (typeof window === 'undefined') return null;
-    return (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt || null;
+    return (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt || null;
   });
   const [isInstalled, setIsInstalled] = useState<boolean>(checkIsStandaloneMode);
   const [isIOS, setIsIOS] = useState<boolean>(checkIsIOSDevice);
@@ -35,7 +35,7 @@ export function usePWAInstall() {
     setIsInstalled(checkIsStandaloneMode());
     setIsIOS(checkIsIOSDevice());
 
-    const existingPrompt = (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt;
+    const existingPrompt = (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt;
     if (existingPrompt) {
       setDeferredPrompt(existingPrompt);
     }
@@ -43,17 +43,17 @@ export function usePWAInstall() {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       const promptEvent = e as BeforeInstallPromptEvent;
-      (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt = promptEvent;
+      (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt = promptEvent;
       setDeferredPrompt(promptEvent);
     };
 
     const handleEarlyPromptReady = () => {
-      const early = (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt || null;
+      const early = (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt || null;
       if (early) setDeferredPrompt(early);
     };
 
     const handleAppInstalled = () => {
-      (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt = null;
+      (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt = null;
       setIsInstalled(true);
       setDeferredPrompt(null);
     };
@@ -66,13 +66,13 @@ export function usePWAInstall() {
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('arshod-pwa-prompt-ready', handleEarlyPromptReady);
+    window.addEventListener('store-pwa-prompt-ready', handleEarlyPromptReady);
     window.addEventListener('appinstalled', handleAppInstalled);
     mediaQuery.addEventListener?.('change', handleDisplayModeChange);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('arshod-pwa-prompt-ready', handleEarlyPromptReady);
+      window.removeEventListener('store-pwa-prompt-ready', handleEarlyPromptReady);
       window.removeEventListener('appinstalled', handleAppInstalled);
       mediaQuery.removeEventListener?.('change', handleDisplayModeChange);
     };
@@ -80,12 +80,12 @@ export function usePWAInstall() {
 
   const install = useCallback(async (): Promise<boolean> => {
     const activePrompt =
-      deferredPrompt || (typeof window !== 'undefined' ? (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt : null);
+      deferredPrompt || (typeof window !== 'undefined' ? (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt : null);
     if (!activePrompt) return false;
     await activePrompt.prompt();
     const { outcome } = await activePrompt.userChoice;
     if (outcome === 'accepted') {
-      (window as WindowWithPwaPrompt).__arshodDeferredPwaPrompt = null;
+      (window as WindowWithPwaPrompt).__storeDeferredPwaPrompt = null;
       setIsInstalled(true);
       setDeferredPrompt(null);
       return true;

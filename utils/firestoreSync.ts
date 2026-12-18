@@ -57,7 +57,7 @@ export function shouldDropCloudSyncOnListenerError(
 }
 
 /**
- * Checks whether a scanned barcode string matches Arshod's unique per-piece UID pattern (e.g. U-XXXXXXXX).
+ * Checks whether a scanned barcode string matches the store's unique per-piece UID pattern (e.g. U-XXXXXXXX).
  */
 export function isPieceUidFormat(rawCode: string): boolean {
   const clean = String(rawCode || '').trim().toUpperCase();

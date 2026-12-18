@@ -606,7 +606,7 @@ test('Scenario 10: Custom date range scoping + HTML Summary Report renders Optio
   assert.equal(fin.pureProfitBDT, 5250); // (6500 - 1500) + 500 - 250
 
   const html = buildHtmlReportDocument({
-    filenamePrefix: 'arshod-analytics-summary-custom',
+    filenamePrefix: 'store-analytics-summary-custom',
     title: 'হিসাব নিকাশ ও সারসংক্ষেপ রিপোর্ট',
     language: 'bn',
     periodLabel: '2026-11-15 → 2026-11-25',

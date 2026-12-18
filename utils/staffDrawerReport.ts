@@ -1,6 +1,7 @@
 import { DrawerTransaction, DueRecord, InventoryLog, Product, Variant } from '../types/inventory';
 import { isTimestampInTimeframe } from './analytics';
 import { formatAuditNoteForDisplay, formatDrawerCategoryLabel } from './auditNotes';
+import { getActiveBranding } from '../config/branding';
 import {
   buildHtmlReportDocument,
   downloadHtmlReport,
@@ -461,7 +462,7 @@ export function buildStaffDrawerReportOptions(params: {
   };
 
   const options: HtmlReportOptions = {
-    filenamePrefix: 'arshod-staff-drawer-expenses',
+    filenamePrefix: `${getActiveBranding('en').slug}-staff-drawer-expenses`,
     title: isBn ? 'স্টাফ অ্যাকাউন্ট বিবরণী' : 'Staff Account Report',
     subtitle: isBn
       ? 'শুধুমাত্র স্টাফ অ্যাকাউন্টের বিক্রয় আয়, ড্রয়ার ব্যয়, অবশিষ্ট আয় এবং ড্রয়ার ব্যয় ও বিক্রয়ের তালিকা।'

@@ -35,12 +35,12 @@ if (typeof window !== 'undefined') {
     // Capture early beforeinstallprompt events before React finishes mounting
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
-      (window as unknown as { __arshodDeferredPwaPrompt?: Event }).__arshodDeferredPwaPrompt = e;
-      window.dispatchEvent(new CustomEvent('arshod-pwa-prompt-ready'));
+      (window as unknown as { __storeDeferredPwaPrompt?: Event }).__storeDeferredPwaPrompt = e;
+      window.dispatchEvent(new CustomEvent('store-pwa-prompt-ready'));
     });
 
     window.addEventListener('appinstalled', () => {
-      (window as unknown as { __arshodDeferredPwaPrompt?: Event | null }).__arshodDeferredPwaPrompt = null;
+      (window as unknown as { __storeDeferredPwaPrompt?: Event | null }).__storeDeferredPwaPrompt = null;
     });
 
     if ('serviceWorker' in navigator) {

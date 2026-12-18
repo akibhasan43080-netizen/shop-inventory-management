@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
 import { useDebounce, SEARCH_DEBOUNCE_MS } from '../hooks/useDebounce';
 import { toBanglaDigits } from '../i18n/translations';
 import { formatDateTime } from '../utils/formatters';
@@ -81,6 +82,7 @@ export const DueTrackerView: React.FC<DueTrackerViewProps> = ({
 }) => {
   const { dues, dueMetrics, variants, products, specialCustomers, createDueEntry, recordDuePayment, updateDueCustomerInfo, deleteDueRecord, pagination, serverStats, loadMoreDues, searchDuesFirestore } = useInventory();
   const { language, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
   const { isOwnerAdmin } = useAuth();
 
   // Filter & Search State (450ms debounced indexed search)
@@ -442,7 +444,7 @@ export const DueTrackerView: React.FC<DueTrackerViewProps> = ({
           : isBn ? 'পরিশোধিত' : 'Settled Only';
 
     downloadHtmlReport({
-      filenamePrefix: 'arshod-due-ledger',
+      filenamePrefix: `${branding.slug}-due-ledger`,
       title: isBn ? 'বাকি খাতা রিপোর্ট' : 'Credit & Due Ledger Report',
       subtitle: isBn
         ? 'ক্রেতাভিত্তিক বাকি, কিস্তি আদায় ও বর্তমান বকেয়া ব্যালেন্সের অফলাইন বিবরণী।'

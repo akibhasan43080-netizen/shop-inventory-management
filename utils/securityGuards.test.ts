@@ -21,35 +21,27 @@ import {
 } from './securityGuards';
 import { InventoryLog } from '../types/inventory';
 
-test('isHiddenAdminEmail and isAuthorizedOwnerEmail authorize hidden root admin, built-in owner, and dynamic owner Gmails while masking hidden email from UI', () => {
-  assert.equal(isHiddenAdminEmail('akibhasan43080@gmail.com'), true);
-  assert.equal(isHiddenAdminEmail('  AKIBHASAN43080@GMAIL.COM '), true);
-  assert.equal(isHiddenAdminEmail('arshodcloth51@gmail.com'), false);
-  assert.equal(isHiddenAdminEmail('owner@gmail.com'), false);
+test('isHiddenAdminEmail, isBuiltInOwnerEmail, and isAuthorizedOwnerEmail validate owner emails cleanly in template mode', () => {
+  assert.equal(isHiddenAdminEmail('owner@example.com'), false);
+  assert.equal(isHiddenAdminEmail('  OWNER@EXAMPLE.COM '), false);
 
-  assert.equal(isBuiltInOwnerEmail('arshodcloth51@gmail.com'), true);
-  assert.equal(isBuiltInOwnerEmail('  ARSHODCLOTH51@GMAIL.COM '), true);
-  assert.equal(isBuiltInOwnerEmail('akibhasan43080@gmail.com'), false);
+  assert.equal(isBuiltInOwnerEmail('owner@example.com'), false);
+  assert.equal(isBuiltInOwnerEmail(''), false);
 
-  assert.equal(isAuthorizedAdminEmail('akibhasan43080@gmail.com'), true);
-  assert.equal(isAuthorizedAdminEmail('arshodcloth51@gmail.com'), true);
-  assert.equal(isAuthorizedOwnerEmail('ARSHODCLOTH51@GMAIL.COM', []), true);
-  assert.equal(isAuthorizedOwnerEmail('owner@gmail.com', []), false);
-  assert.equal(isAuthorizedOwnerEmail('owner@gmail.com', ['owner@gmail.com']), true);
-  assert.equal(isAuthorizedOwnerEmail('OWNER@GMAIL.COM', ['owner@gmail.com']), true);
-  assert.equal(isAuthorizedOwnerEmail('staff@gmail.com', ['owner@gmail.com']), false);
+  assert.equal(isAuthorizedAdminEmail('owner@example.com'), false);
+  assert.equal(isAuthorizedOwnerEmail('owner@example.com', []), false);
+  assert.equal(isAuthorizedOwnerEmail('owner@example.com', ['owner@example.com']), true);
+  assert.equal(isAuthorizedOwnerEmail('OWNER@EXAMPLE.COM', ['owner@example.com']), true);
+  assert.equal(isAuthorizedOwnerEmail('staff@example.com', ['owner@example.com']), false);
   assert.equal(isAuthorizedAdminEmail(''), false);
   assert.equal(isAuthorizedAdminEmail(null), false);
 
-  assert.equal(isValidOwnerEmail('owner@gmail.com'), true);
-  assert.equal(isValidOwnerEmail('arshodcloth51@gmail.com'), true);
+  assert.equal(isValidOwnerEmail('owner@example.com'), true);
+  assert.equal(isValidOwnerEmail('shopowner@gmail.com'), true);
   assert.equal(isValidOwnerEmail('not-an-email'), false);
 
-  // Hidden root admin email is NEVER exposed in frontend display labels
-  assert.equal(getVisibleAccountLabel('akibhasan43080@gmail.com', 'Store Owner'), 'Store Owner');
-  assert.equal(getVisibleAccountLabel('AKIBHASAN43080@gmail.com', 'Store Owner'), 'Store Owner');
-  // Added/built-in store owner Gmail IS shown normally to the owner
-  assert.equal(getVisibleAccountLabel('arshodcloth51@gmail.com', 'Store Owner'), 'arshodcloth51@gmail.com');
+  assert.equal(getVisibleAccountLabel(null, 'Store Owner'), 'Store Owner');
+  assert.equal(getVisibleAccountLabel('owner@example.com', 'Store Owner'), 'owner@example.com');
   assert.equal(getVisibleAccountLabel('shopowner@gmail.com', 'Store Owner'), 'shopowner@gmail.com');
 });
 

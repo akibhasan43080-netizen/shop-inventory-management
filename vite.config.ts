@@ -16,7 +16,6 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
-            if (id.includes('firebase')) return 'vendor-firebase';
             if (id.includes('html5-qrcode')) return 'vendor-scanner';
             if (id.includes('jsbarcode')) return 'vendor-barcode';
             if (id.includes('gsap')) return 'vendor-gsap';

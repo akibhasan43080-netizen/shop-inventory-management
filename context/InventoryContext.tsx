@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import { getActiveBranding } from '../config/branding';
 import { 
   Category, 
   Product, 
@@ -90,27 +91,6 @@ import {
   computeCashDrawerBalance,
 } from '../utils/cashRegister';
 import { normalizeSmsPhoneInput } from '../utils/smsCampaign';
-import { db, isFirestorePersistentCacheEnabled, getDocServerFirst, getDocsServerFirst } from '../services/firebase';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  writeBatch,
-  runTransaction,
-  increment,
-  waitForPendingWrites,
-  query,
-  orderBy,
-  limit,
-  startAfter,
-  where,
-  type DocumentData,
-  type QueryDocumentSnapshot,
-  type QuerySnapshot,
-} from 'firebase/firestore';
 import {
   classifyFirestoreSyncError,
   isPieceUidFormat,
@@ -174,6 +154,7 @@ import {
   type AggregatedDrawerStats,
   type AggregatedCustomerStats,
   type AggregatedDefectedStats,
+  type LocalQueryCursor,
 } from '../services/firestoreQueries';
 import { 
   initGoogleSheetsService, 
@@ -585,24 +566,24 @@ interface InventoryContextType {
 
 const InventoryContext = createContext<InventoryContextType | null>(null);
 
-const STORAGE_KEY_PRODUCTS = 'arshod_products_v2';
-const STORAGE_KEY_VARIANTS = 'arshod_variants_v2';
-const STORAGE_KEY_CATEGORIES = 'arshod_categories_v2';
-const STORAGE_KEY_LOGS = 'arshod_logs_v2';
-const STORAGE_KEY_STOCK_PIECES = 'arshod_stock_pieces_v1';
-const STORAGE_KEY_USED_PIECE_UIDS = 'arshod_used_piece_uids_v1';
-const STORAGE_KEY_DUES = 'arshod_dues_v2';
-const STORAGE_KEY_DRAWER = 'arshod_drawer_v1';
-const STORAGE_KEY_DRAWER_CATEGORIES = 'arshod_drawer_categories_v1';
-const STORAGE_KEY_CUSTOM_SIZES = 'arshod_custom_sizes_v1';
-const STORAGE_KEY_AVAILABLE_SIZES = 'arshod_available_sizes_v1';
-const STORAGE_KEY_SPECIAL_CUSTOMERS = 'arshod_special_customers_v1';
-const STORAGE_KEY_GENERAL_CUSTOMER_SALES = 'arshod_general_customer_sales_v1';
-const STORAGE_KEY_DEFECTED_ITEMS = 'arshod_defected_items_v1';
-const STORAGE_KEY_DB_SEEDED = 'arshod_db_seeded_v1';
-const STORAGE_KEY_DRAWER_HYDRATED = 'arshod_drawer_hydrated_v1';
-const STORAGE_KEY_FRESH_WIPE_LOCAL = 'arshod_fresh_wipe_local_v3';
-const STORAGE_KEY_FRESH_WIPE_DB = 'arshod_fresh_wipe_db_v3';
+const STORAGE_KEY_PRODUCTS = 'store_pos_products_v2';
+const STORAGE_KEY_VARIANTS = 'store_pos_variants_v2';
+const STORAGE_KEY_CATEGORIES = 'store_pos_categories_v2';
+const STORAGE_KEY_LOGS = 'store_pos_logs_v2';
+const STORAGE_KEY_STOCK_PIECES = 'store_pos_stock_pieces_v1';
+const STORAGE_KEY_USED_PIECE_UIDS = 'store_pos_used_piece_uids_v1';
+const STORAGE_KEY_DUES = 'store_pos_dues_v2';
+const STORAGE_KEY_DRAWER = 'store_pos_drawer_v1';
+const STORAGE_KEY_DRAWER_CATEGORIES = 'store_pos_drawer_categories_v1';
+const STORAGE_KEY_CUSTOM_SIZES = 'store_pos_custom_sizes_v1';
+const STORAGE_KEY_AVAILABLE_SIZES = 'store_pos_available_sizes_v1';
+const STORAGE_KEY_SPECIAL_CUSTOMERS = 'store_pos_special_customers_v1';
+const STORAGE_KEY_GENERAL_CUSTOMER_SALES = 'store_pos_general_customer_sales_v1';
+const STORAGE_KEY_DEFECTED_ITEMS = 'store_pos_defected_items_v1';
+const STORAGE_KEY_DB_SEEDED = 'store_pos_db_seeded_v1';
+const STORAGE_KEY_DRAWER_HYDRATED = 'store_pos_drawer_hydrated_v1';
+const STORAGE_KEY_FRESH_WIPE_LOCAL = 'store_pos_fresh_wipe_local_v3';
+const STORAGE_KEY_FRESH_WIPE_DB = 'store_pos_fresh_wipe_db_v3';
 const FRESH_WIPE_FIRESTORE_SENTINEL_ID = 'fresh_wipe_20261208_launch_v3';
 
 // Bounded Firestore query windows: live stock sync strictly capped at limit(50);
@@ -648,7 +629,7 @@ const STORE_LOCAL_STORAGE_KEYS = [
   SPREADSHEET_ID_LOCAL_KEY,
   USER_EMAIL_LOCAL_KEY,
   'daily_invoice_serial',
-  'arshod_boys_girls_cats_seeded_v1',
+  'store_pos_boys_girls_cats_seeded_v1',
 ];
 
 const clearAllStoreLocalStorageKeys = (options?: { includeOutbox?: boolean }) => {
@@ -692,18 +673,17 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return fallback;
   };
 
-  // Only hydrate catalog/ledger blobs from localStorage when the browser is genuinely offline.
-  // When online, every device & Incognito starts clean and converges straight from Cloud Firestore
-  // (Firestore's native IndexedDB persistentLocalCache still serves instant cache when offline).
+  // Local-first template persistence: read from localStorage (unless cleared by user), falling back to INITIAL_* demo data.
   const readOfflineFallbackArray = <T,>(storageKey: string, fallback: T[]): T[] => {
-    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    if (!isOffline) return fallback;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage?.getItem(STORAGE_KEY_FRESH_WIPE_LOCAL) === '1') {
+        return readStoredLocalArray(storageKey, []);
+      }
+    } catch {}
     return readStoredLocalArray(storageKey, fallback);
   };
 
-  const hasHydratedStoreRef = useRef<boolean>(
-    typeof navigator !== 'undefined' && navigator.onLine === false
-  );
+  const hasHydratedStoreRef = useRef<boolean>(true);
   const quotaFallbackAppliedRef = useRef<boolean>(false);
 
   const [categories, setCategories] = useState<Category[]>(() =>
@@ -923,498 +903,74 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const hasFirebaseSessionRef = useRef<boolean>(hasFirebaseSession);
-  hasFirebaseSessionRef.current = hasFirebaseSession;
+  const hasFirebaseSessionRef = useRef<boolean>(false);
+  hasFirebaseSessionRef.current = false;
   const outboxFlushInFlightRef = useRef<boolean>(false);
   const outboxRetryTimerRef = useRef<number | null>(null);
 
-  const scheduleOutboxFlush = (delayMs = 2000) => {
-    if (typeof window === 'undefined') return;
-    if (!hasFirebaseSessionRef.current) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if (outboxRetryTimerRef.current !== null) return;
-    outboxRetryTimerRef.current = window.setTimeout(() => {
-      outboxRetryTimerRef.current = null;
-      void flushOfflineOutboxToFirestore();
-    }, delayMs);
-  };
-
-  const formatCloudWriteErrorMessage = (err: unknown, contextLabel: string) => {
-    const kind = classifyFirestoreSyncError(err);
-    if (kind === 'PERMISSION_DENIED') {
-      return `Cloud save blocked by permissions (${contextLabel}). Please check your account sign-in or data format.`;
-    }
-    if (kind === 'QUOTA_EXCEEDED') {
-      return `Cloud database quota exceeded (${contextLabel}). Changes are saved locally on this device.`;
-    }
-    return `Some changes failed to sync to the cloud (${contextLabel}). Saved on this device — please refresh or retry.`;
+  const scheduleOutboxFlush = (_delayMs = 2000) => {
+    // No-op in local template mode
   };
 
   const dispatchFirestoreMixedOps = (
-    ops: Array<
+    _ops: Array<
       | { kind: 'set'; col: string; id: string; data: unknown; merge?: boolean }
       | { kind: 'update'; col: string; id: string; data: Record<string, unknown> }
       | { kind: 'delete'; col: string; id: string }
     >
   ) => {
-    if (!ops || ops.length === 0) return;
     hasHydratedStoreRef.current = true;
-    const sanitizedOps = ops.map(op =>
-      op.kind === 'delete'
-        ? op
-        : {
-            ...op,
-            data: sanitizeFirestorePayload(op.col, op.data),
-          }
-    );
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-
-    const toOutbox = (targetOps: typeof sanitizedOps) => {
-      const nowMs = Date.now();
-      enqueueOfflineOutboxOps(
-        targetOps.map(op =>
-          op.kind === 'delete'
-            ? { opId: createOutboxOpId('del'), kind: 'delete', col: op.col, id: op.id, createdAtMs: nowMs }
-            : op.kind === 'update'
-              ? { opId: createOutboxOpId('upd'), kind: 'update', col: op.col, id: op.id, data: op.data, createdAtMs: nowMs }
-              : { opId: createOutboxOpId('set'), kind: 'set', col: op.col, id: op.id, data: op.data, merge: op.merge, createdAtMs: nowMs }
-        )
-      );
-      if (hasFirebaseSessionRef.current && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        scheduleOutboxFlush(2500);
-      }
-    };
-
-    // Write directly to Firestore whenever authenticated AND online — INCLUDING Incognito / memoryLocalCache().
-    // Only defer to outbox when no Firebase session exists yet or when truly offline without IndexedDB cache.
-    if (!hasFirebaseSessionRef.current || (!browserOnline && !isFirestorePersistentCacheEnabled)) {
-      toOutbox(sanitizedOps);
-      return;
-    }
-
-    try {
-      const CHUNK_SIZE = 400;
-      for (let i = 0; i < sanitizedOps.length; i += CHUNK_SIZE) {
-        const chunk = sanitizedOps.slice(i, i + CHUNK_SIZE);
-        if (chunk.length === 1) {
-          const single = chunk[0];
-          const ref = doc(db, single.col, single.id);
-          const promise =
-            single.kind === 'delete'
-              ? deleteDoc(ref)
-              : single.kind === 'update'
-                ? updateDoc(ref, single.data)
-                : single.merge
-                  ? setDoc(ref, single.data, { merge: true })
-                  : setDoc(ref, single.data);
-          promise.catch(err => {
-            console.warn(`Firestore ${single.kind} (${single.col}/${single.id}) failed:`, err);
-            if (isOfflineOrTransientWriteError(err)) {
-              toOutbox(chunk);
-            } else {
-              setCloudSyncError(formatCloudWriteErrorMessage(err, single.col));
-            }
-          });
-        } else {
-          const batch = writeBatch(db);
-          chunk.forEach(op => {
-            const ref = doc(db, op.col, op.id);
-            if (op.kind === 'delete') {
-              batch.delete(ref);
-            } else if (op.kind === 'update') {
-              batch.update(ref, op.data);
-            } else if (op.merge) {
-              batch.set(ref, op.data, { merge: true });
-            } else {
-              batch.set(ref, op.data);
-            }
-          });
-          batch.commit().catch(err => {
-            console.warn('Firestore chunked batch write failed:', err);
-            if (isOfflineOrTransientWriteError(err)) {
-              toOutbox(chunk);
-            } else {
-              setCloudSyncError(formatCloudWriteErrorMessage(err, chunk[0]?.col || 'batch'));
-            }
-          });
-        }
-      }
-    } catch (err) {
-      console.warn('Firestore write setup failed, cached in offline outbox:', err);
-      toOutbox(sanitizedOps);
-    }
   };
 
-  const dispatchVariantStockDeltas = (deltas: VariantStockDeltaOp[]) => {
-    if (!deltas || deltas.length === 0) return;
-    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-
-    const queueDeltaOpsToOutbox = (items: VariantStockDeltaOp[]) => {
-      const nowMs = Date.now();
-      enqueueOfflineOutboxOps(
-        items.map(item => ({
-          opId: createOutboxOpId('vdelta'),
-          kind: 'variant_delta',
-          variantId: item.variantId,
-          delta: item.delta,
-          updatedAt: item.updatedAt,
-          wholesalePrice: item.wholesalePrice,
-          createdAtMs: nowMs,
-        }))
-      );
-      if (hasFirebaseSessionRef.current && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        scheduleOutboxFlush(2000);
-      }
-    };
-
-    void persistVariantStockDeltas({
-      deltas,
-      isOnline,
-      hasFirebaseSession: hasFirebaseSessionRef.current,
-      isPersistentCacheEnabled: isFirestorePersistentCacheEnabled,
-      runTransactionFn: async items => {
-        await runTransaction(db, async transaction => {
-          const snaps = await Promise.all(
-            items.map(item => transaction.get(doc(db, 'variants', item.variantId)))
-          );
-          const pendingMissingIds: string[] = [];
-          snaps.forEach((snap, idx) => {
-            const item = items[idx];
-            if (!snap.exists()) {
-              pendingMissingIds.push(item.variantId);
-              return;
-            }
-            const serverQty = Math.max(0, roundStockQuantity(Number(snap.data()?.stock_quantity) || 0, true));
-            const atomicNewStock = Math.max(0, roundStockQuantity(serverQty + item.delta, true));
-            const patch: Record<string, unknown> = {
-              stock_quantity: atomicNewStock,
-              updated_at: item.updatedAt,
-            };
-            if (typeof item.wholesalePrice === 'number' && item.wholesalePrice > 0) {
-              patch.wholesale_price = Math.round(item.wholesalePrice);
-            }
-            transaction.update(doc(db, 'variants', item.variantId), patch);
-          });
-          if (pendingMissingIds.length > 0) {
-            const retryErr = new Error(`Variant commit pending on server: ${pendingMissingIds.join(',')}`) as Error & {
-              code?: string;
-            };
-            retryErr.code = 'aborted';
-            throw retryErr;
-          }
-        });
-      },
-      applyIncrementFallbackFn: async items => {
-        const batch = writeBatch(db);
-        items.forEach(item => {
-          const patch: Record<string, unknown> = {
-            stock_quantity: increment(item.delta),
-            updated_at: item.updatedAt,
-          };
-          if (typeof item.wholesalePrice === 'number' && item.wholesalePrice > 0) {
-            patch.wholesale_price = Math.round(item.wholesalePrice);
-          }
-          batch.update(doc(db, 'variants', item.variantId), patch);
-        });
-        try {
-          await batch.commit();
-        } catch (err) {
-          console.warn('Firestore increment stock delta batch failed:', err);
-          if (isOfflineOrTransientWriteError(err)) {
-            queueDeltaOpsToOutbox(items);
-          } else {
-            setCloudSyncError(formatCloudWriteErrorMessage(err, 'variants'));
-          }
-        }
-      },
-      enqueueOutboxFn: queueDeltaOpsToOutbox,
-    }).catch(err => {
-      console.warn('Firestore variant stock delta notice:', err);
-      if (!isOfflineOrTransientWriteError(err)) {
-        setCloudSyncError(formatCloudWriteErrorMessage(err, 'variants'));
-      }
-    });
+  const dispatchVariantStockDeltas = (_deltas: VariantStockDeltaOp[]) => {
+    hasHydratedStoreRef.current = true;
   };
 
   const flushOfflineOutboxToFirestore = async () => {
-    if (!hasFirebaseSessionRef.current) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if (outboxFlushInFlightRef.current) return;
-    if (readOfflineOutbox().length === 0) return;
-
-    outboxFlushInFlightRef.current = true;
-    let flushedAny = false;
-    try {
-      await runWithOfflineOutboxLock(async () => {
-        const pending = sortOfflineOutboxOps(readOfflineOutbox());
-        if (pending.length === 0) return;
-
-        const completedIds: string[] = [];
-        for (const op of pending) {
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
-          try {
-            if (op.kind === 'variant_delta') {
-              const patch: Record<string, unknown> = {
-                stock_quantity: increment(op.delta),
-                updated_at: op.updatedAt,
-              };
-              if (typeof op.wholesalePrice === 'number' && op.wholesalePrice > 0) {
-                patch.wholesale_price = Math.round(op.wholesalePrice);
-              }
-              await updateDoc(doc(db, 'variants', op.variantId), patch);
-              completedIds.push(op.opId);
-              flushedAny = true;
-            } else {
-              const ref = doc(db, op.col, op.id);
-              if (op.kind === 'delete') {
-                await deleteDoc(ref);
-              } else if (op.kind === 'update') {
-                await updateDoc(ref, sanitizeFirestorePayload(op.col, op.data));
-              } else if (op.merge) {
-                await setDoc(ref, sanitizeFirestorePayload(op.col, op.data), { merge: true });
-              } else {
-                await setDoc(ref, sanitizeFirestorePayload(op.col, op.data));
-              }
-              completedIds.push(op.opId);
-              flushedAny = true;
-            }
-          } catch (err) {
-            if (isOfflineOrTransientWriteError(err)) {
-              break;
-            }
-            const errKind = classifyFirestoreSyncError(err);
-            // If an Owner-only op was queued before switching to Staff, keep it in outbox for Owner reconnect
-            if (
-              errKind === 'PERMISSION_DENIED' &&
-              !isOwnerAdminRef.current &&
-              op.kind !== 'variant_delta' &&
-              (op.col === 'defected_items' || op.col === 'general_customer_sales' || op.col === 'daily_analytics')
-            ) {
-              continue;
-            }
-            console.warn(`Dropping non-retryable offline outbox op ${op.opId}:`, err);
-            setCloudSyncError(
-              formatCloudWriteErrorMessage(err, op.kind === 'variant_delta' ? 'variants' : op.col)
-            );
-            completedIds.push(op.opId);
-          }
-        }
-        if (completedIds.length > 0) {
-          removeOfflineOutboxOpsById(completedIds);
-        }
-      });
-    } finally {
-      outboxFlushInFlightRef.current = false;
-      if (flushedAny) {
-        void refreshServerAggregations();
-      }
-      if (readOfflineOutbox().length > 0) {
-        scheduleOutboxFlush(4000);
-      }
-    }
+    // No-op in local template mode
   };
 
-  // Chunked Firestore batch writer (stays safely below Firestore's 500-op batch limit)
-  const commitFirestoreSetOps = (ops: Array<{ col: string; id: string; data: unknown }>) => {
-    if (!ops || ops.length === 0) return;
-    dispatchFirestoreMixedOps(
-      ops.map(op => ({ kind: 'set' as const, col: op.col, id: op.id, data: op.data }))
-    );
+  const commitFirestoreSetOps = (_ops: Array<{ col: string; id: string; data: unknown }>) => {
+    hasHydratedStoreRef.current = true;
   };
 
-  // Chunked Firestore collection wiper used for initial fresh-start wipe & explicit Owner clear-all-data
-  const wipeAllStoreCollectionsInFirestore = async (options?: {
+  const wipeAllStoreCollectionsInFirestore = async (_options?: {
     onlyBeforeIso?: string;
   }): Promise<number> => {
-    let deletedCount = 0;
-    const DELETE_PAGE_LIMIT = 300;
-    const cutoffMs = options?.onlyBeforeIso ? Date.parse(options.onlyBeforeIso) : NaN;
-    const filterByCutoff = Number.isFinite(cutoffMs);
-
-    for (const colName of STORE_DATA_COLLECTIONS) {
-      if (filterByCutoff) {
-        const snap = await getDocsServerFirst(query(collection(db, colName), limit(DELETE_PAGE_LIMIT)));
-        if (snap.empty) continue;
-        const docsToDelete = snap.docs.filter(d => {
-          const data = d.data();
-          const createdIso = typeof data?.created_at === 'string' ? data.created_at : '';
-          const createdMs = createdIso ? Date.parse(createdIso) : NaN;
-          return !Number.isFinite(createdMs) || createdMs < cutoffMs;
-        });
-        if (docsToDelete.length > 0) {
-          const batch = writeBatch(db);
-          docsToDelete.forEach(d => batch.delete(d.ref));
-          await batch.commit();
-          deletedCount += docsToDelete.length;
-        }
-      } else {
-        while (true) {
-          const snap = await getDocsServerFirst(query(collection(db, colName), limit(DELETE_PAGE_LIMIT)));
-          if (snap.empty) break;
-          const batch = writeBatch(db);
-          snap.docs.forEach(d => {
-            batch.delete(d.ref);
-          });
-          await batch.commit();
-          deletedCount += snap.size;
-          if (snap.size < DELETE_PAGE_LIMIT) break;
-        }
-      }
-    }
-    if (!filterByCutoff || deletedCount > 0) {
-      for (const settingDocId of RESETTABLE_SETTING_DOC_IDS) {
-        try {
-          await deleteDoc(doc(db, 'settings', settingDocId));
-        } catch {
-          // ignore if doc does not exist
-        }
-      }
-    }
-    try {
-      const sheetsRef = doc(db, 'settings', 'google_sheets');
-      const sheetsSnap = await getDocServerFirst(sheetsRef);
-      const existingData = sheetsSnap.exists() ? sheetsSnap.data() : null;
-      const updatedMs =
-        typeof existingData?.updated_at === 'string' ? Date.parse(existingData.updated_at) : NaN;
-      const shouldResetSheetsDoc =
-        !filterByCutoff || !sheetsSnap.exists() || !Number.isFinite(updatedMs) || updatedMs < cutoffMs;
-      if (shouldResetSheetsDoc) {
-        await setDoc(sheetsRef, {
-          spreadsheet_id: null,
-          spreadsheet_url: null,
-          user_email: null,
-          last_synced_at: null,
-          variants_count: null,
-          logs_count: null,
-          dues_count: null,
-          updated_at: null,
-        });
-      }
-    } catch {
-      // ignore if permission not granted
-    }
-    return deletedCount;
+    return 0;
   };
 
-  // Chunked Firestore batch writer for newly created StockPiece records
-  const persistPiecesToFirestore = (piecesToWrite: StockPiece[]) => {
-    if (!piecesToWrite || piecesToWrite.length === 0) return;
-    commitFirestoreSetOps(piecesToWrite.map(piece => ({ col: 'stock_pieces', id: piece.uid, data: piece })));
+  const persistPiecesToFirestore = (_piecesToWrite: StockPiece[]) => {
+    // Persisted locally via localStorage effect
   };
 
-  // Chunked Firestore batch updater for existing StockPiece status changes (strictly Staff RBAC compliant)
-  const persistPieceUpdatesToFirestore = (piecesToUpdate: StockPiece[]) => {
-    if (!piecesToUpdate || piecesToUpdate.length === 0) return;
-    const nowIso = new Date().toISOString();
-    dispatchFirestoreMixedOps(
-      piecesToUpdate.map(piece =>
-        isOwnerAdminRef.current
-          ? {
-              kind: 'set' as const,
-              col: 'stock_pieces',
-              id: piece.uid,
-              data: { ...piece, updated_at: piece.updated_at || nowIso },
-            }
-          : {
-              kind: 'update' as const,
-              col: 'stock_pieces',
-              id: piece.uid,
-              data: buildStaffPieceUpdatePatch(piece, nowIso),
-            }
-      )
-    );
+  const persistPieceUpdatesToFirestore = (_piecesToUpdate: StockPiece[]) => {
+    // Persisted locally via localStorage effect
   };
 
   const [isCashDrawerOpen, setIsCashDrawerOpen] = useState(false);
 
-  const [isCloudSynced, setIsCloudSynced] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
+  const [isCloudSynced, setIsCloudSynced] = useState<boolean>(true);
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const dismissCloudSyncError = () => setCloudSyncError(null);
-  const isInitialSyncDone = useRef(false);
-  const [piecesSyncReady, setPiecesSyncReady] = useState(false);
+  const isInitialSyncDone = useRef(true);
+  const [piecesSyncReady, setPiecesSyncReady] = useState(true);
 
-  // Track real browser connectivity + tab/app wake-up to flush pending offline outbox, reconcile deletions/updates, and resync stats
   const fullHydratedCollectionsRef = useRef<Record<keyof InventoryPaginationState, boolean>>({
-    variants: false,
-    products: false,
-    logs: false,
-    dues: false,
-    drawer: false,
-    specialCustomers: false,
-    generalSales: false,
-    defected: false,
-    stockPieces: false,
+    variants: true,
+    products: true,
+    logs: true,
+    dues: true,
+    drawer: true,
+    specialCustomers: true,
+    generalSales: true,
+    defected: true,
+    stockPieces: true,
   });
   const reconcileCollectionsRef = useRef<
     ((keys: Array<keyof InventoryPaginationState>, options?: { force?: boolean }) => Promise<void>) | null
   >(null);
   const lastFullReconcileAtRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    let lastWakeResyncAt = 0;
-
-    const triggerSyncFlush = (forceFullReconcile = false) => {
-      setIsCloudSynced(true);
-      if (forceFullReconcile) {
-        fetchedLogRangeStartRef.current = null;
-        receiptLogLookupCacheRef.current.clear();
-      }
-      if (!hasFirebaseSessionRef.current) return;
-      void (async () => {
-        await flushOfflineOutboxToFirestore();
-        try {
-          await Promise.race([
-            waitForPendingWrites(db),
-            new Promise<void>(resolve => window.setTimeout(resolve, 6000)),
-          ]);
-        } catch {
-          // ignore if offline again
-        }
-        if (forceFullReconcile) {
-          lastFullReconcileAtRef.current = Date.now();
-          // Reconcile core catalog + piece collections only on explicit offline -> online reconnect
-          await reconcileCollectionsRef.current?.(
-            ['products', 'variants', 'stockPieces'],
-            { force: true }
-          );
-          await refreshServerAggregations();
-          if (lastRequestedLogRangeStartRef.current) {
-            void ensureLogsLoadedForRangeRef.current?.(lastRequestedLogRangeStartRef.current);
-          }
-        }
-      })();
-    };
-
-    const handleOffline = () => setIsCloudSynced(false);
-    const handleOnline = () => {
-      lastWakeResyncAt = Date.now();
-      triggerSyncFlush(true);
-    };
-    const handleWakeOrFocus = () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const now = Date.now();
-      if (now - lastWakeResyncAt < 60_000) return;
-      lastWakeResyncAt = now;
-      // Live onSnapshot listeners already push real-time changes when a tab wakes up — only flush queued outbox ops without full-table scans!
-      triggerSyncFlush(false);
-    };
-
-    window.addEventListener('offline', handleOffline);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('focus', handleWakeOrFocus);
-    document.addEventListener('visibilitychange', handleWakeOrFocus);
-    return () => {
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('focus', handleWakeOrFocus);
-      document.removeEventListener('visibilitychange', handleWakeOrFocus);
-    };
-  }, []);
 
   const isOwnerAdminRef = useRef(isOwnerAdmin);
   isOwnerAdminRef.current = isOwnerAdmin;
@@ -1444,15 +1000,15 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     stockPieces: false,
   });
   const paginationCursorsRef = useRef<{
-    variants: QueryDocumentSnapshot<DocumentData> | null;
-    products: QueryDocumentSnapshot<DocumentData> | null;
-    logs: QueryDocumentSnapshot<DocumentData> | null;
-    dues: QueryDocumentSnapshot<DocumentData> | null;
-    drawer: QueryDocumentSnapshot<DocumentData> | null;
-    specialCustomers: QueryDocumentSnapshot<DocumentData> | null;
-    generalSales: QueryDocumentSnapshot<DocumentData> | null;
-    defected: QueryDocumentSnapshot<DocumentData> | null;
-    stockPieces: QueryDocumentSnapshot<DocumentData> | null;
+    variants: LocalQueryCursor | null;
+    products: LocalQueryCursor | null;
+    logs: LocalQueryCursor | null;
+    dues: LocalQueryCursor | null;
+    drawer: LocalQueryCursor | null;
+    specialCustomers: LocalQueryCursor | null;
+    generalSales: LocalQueryCursor | null;
+    defected: LocalQueryCursor | null;
+    stockPieces: LocalQueryCursor | null;
   }>({
     variants: null,
     products: null,
@@ -1582,1267 +1138,18 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const refreshServerAggregations = async () => {
-    if (!hasFirebaseSession || !role) return;
-    const isOwner = role === 'admin';
-    try {
-      const [catalog, duesAgg, drawerAgg, customersAgg, defectedAgg] = await Promise.all([
-        fetchCatalogServerStats().catch(() => null),
-        fetchDueServerStats().catch(() => null),
-        fetchDrawerServerStats().catch(() => null),
-        isOwner ? fetchCustomerServerStats().catch(() => null) : Promise.resolve(null),
-        isOwner ? fetchDefectedServerStats().catch(() => null) : Promise.resolve(null),
-      ]);
-      setServerStats({
-        catalog,
-        dues: duesAgg,
-        drawer: drawerAgg,
-        customers: customersAgg,
-        defected: defectedAgg,
-      });
-    } catch {
-      // Offline / cache-only mode falls back smoothly to local state metrics
-    }
+    // Local template mode: metrics are derived directly from local state
   };
 
   const scheduleStatsRefresh = (
-    domain: 'catalog' | 'dues' | 'drawer' | 'customers' | 'defected' | 'all'
+    _domain: 'catalog' | 'dues' | 'drawer' | 'customers' | 'defected' | 'all'
   ) => {
-    if (!hasFirebaseSession || !role) return;
-    const p = paginationRef.current;
-    const needsRefresh =
-      domain === 'all' ||
-      (domain === 'catalog' && (p.variants.hasMore || p.products.hasMore)) ||
-      (domain === 'dues' && p.dues.hasMore) ||
-      (domain === 'drawer' && p.drawer.hasMore) ||
-      (domain === 'customers' && (p.specialCustomers.hasMore || p.generalSales.hasMore)) ||
-      (domain === 'defected' && p.defected.hasMore);
-    if (!needsRefresh) return;
-
-    if (statsRefreshTimerRef.current) {
-      window.clearTimeout(statsRefreshTimerRef.current);
-    }
-    statsRefreshTimerRef.current = window.setTimeout(() => {
-      statsRefreshTimerRef.current = null;
-      void refreshServerAggregations();
-    }, 1200);
+    // Local template mode: no remote aggregations
   };
 
-  // Distinct account key isolates Owner UIDs <-> Staff sessions cleanly with zero cross-account leakage
-  const activeAccountSessionKey = role
-    ? role === 'admin'
-      ? `admin:${currentUser?.uid || 'owner'}`
-      : 'staff'
-    : null;
-  const firestoreSessionKey = activeAccountSessionKey && hasFirebaseSession ? activeAccountSessionKey : null;
-
-  // Real-Time Cloud-Authoritative Firestore Sync:
-  // - Bounded `onSnapshot(..., limit(50))` listeners + single-field `updated_at`/`created_at` delta listeners
-  //   deliver sub-second live updates across all devices and Incognito sessions with zero composite indexes.
-  // - Whenever a collection reaches LIVE_STOCK_LIMIT (50) or on reconnect/wake, `runCollectionReconciliation`
-  //   fetches all pages cleanly from Cloud Firestore and purges any stale/deleted localStorage ghosts.
-  // - Full-DB totals/counts use `getCountFromServer` / `getAggregateFromServer` (0 doc reads).
+  // Automatically backfill locally unique Piece UIDs when catalog variants exist without stockPieces
   useEffect(() => {
-    if (!firestoreSessionKey) {
-      setPiecesSyncReady(false);
-      reconcileCollectionsRef.current = null;
-      return;
-    }
-
-    let cancelled = false;
-    let unsubProds: () => void;
-    let unsubProdsDelta: () => void;
-    let unsubVars: () => void;
-    let unsubVarsDelta: () => void;
-    let unsubPieces: () => void;
-    let unsubLogs: () => void;
-    let unsubDrawer: () => void;
-    let unsubDuesUnpaid: () => void;
-    let unsubDuesRecent: () => void;
-    let unsubDuesDelta: () => void;
-    let unsubSpecial: () => void;
-    let unsubSpecialDelta: () => void;
-    let unsubCategories: () => void;
-    let unsubDrawerCats: () => void;
-    let unsubCustomSizes: () => void;
-    let unsubGeneralSales: () => void;
-    let unsubGeneralSalesDelta: () => void;
-    let unsubDefected: () => void;
-
-    const isOwnerSession = firestoreSessionKey.startsWith('admin:');
-    let variantsServerReady = false;
-    let piecesServerReady = false;
-    const maybeMarkPiecesSyncReady = () => {
-      if (variantsServerReady && piecesServerReady) {
-        setPiecesSyncReady(true);
-      }
-    };
-
-    const getFreshLocalMintedUidSet = (): Set<string> => {
-      const now = Date.now();
-      const uids = new Set<string>();
-      recentLocalMintedPiecesRef.current.forEach((entry, uidUpper) => {
-        if (now - entry.addedAt <= 30_000) uids.add(uidUpper);
-        else recentLocalMintedPiecesRef.current.delete(uidUpper);
-      });
-      return uids;
-    };
-
-    const reconcileInFlightKeys = new Set<keyof InventoryPaginationState>();
-    const reconcileTimers = new Map<keyof InventoryPaginationState, number>();
-    const reconcileRetryCounts = new Map<keyof InventoryPaginationState, number>();
-
-    const scheduleReconcileRetry = (key: keyof InventoryPaginationState) => {
-      if (cancelled || typeof window === 'undefined') return;
-      if (key !== 'products' && key !== 'variants' && key !== 'stockPieces') return;
-      const attempts = reconcileRetryCounts.get(key) ?? 0;
-      if (attempts >= 3) return;
-      reconcileRetryCounts.set(key, attempts + 1);
-      const delayMs = 2500 * Math.pow(2, attempts);
-      if (reconcileTimers.has(key)) return;
-      const timerId = window.setTimeout(() => {
-        reconcileTimers.delete(key);
-        void reconcileSingleCollection(key);
-      }, delayMs);
-      reconcileTimers.set(key, timerId);
-    };
-
-    const reconcileSingleCollection = async (key: keyof InventoryPaginationState) => {
-      if (cancelled || !hasFirebaseSessionRef.current) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (!isOwnerSession && (key === 'generalSales' || key === 'defected')) return;
-
-      if (reconcileInFlightKeys.has(key)) return;
-      reconcileInFlightKeys.add(key);
-
-      try {
-        if (key === 'products') {
-          const res = await fetchAllOrderedCollectionFromServer<Product>({
-            collectionName: 'products',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled) return;
-          if (res.fromCache) {
-            scheduleReconcileRetry('products');
-            return;
-          }
-          reconcileRetryCounts.delete('products');
-          paginationCursorsRef.current.products = res.lastDoc;
-          serverAnchoredCursorsRef.current.products = true;
-          fullHydratedCollectionsRef.current.products = !res.truncated;
-          setCollectionPagination('products', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('products');
-          const recentIds = getFreshLocalCatalogIdSet('products');
-          setProducts(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              recentLocalIds: recentIds,
-              maxItems: 3000,
-            })
-          );
-        } else if (key === 'variants') {
-          const res = await fetchAllOrderedCollectionFromServer<Variant>({
-            collectionName: 'variants',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled) return;
-          if (res.fromCache) {
-            scheduleReconcileRetry('variants');
-            return;
-          }
-          reconcileRetryCounts.delete('variants');
-          paginationCursorsRef.current.variants = res.lastDoc;
-          serverAnchoredCursorsRef.current.variants = true;
-          fullHydratedCollectionsRef.current.variants = !res.truncated;
-          setCollectionPagination('variants', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('variants');
-          const recentIds = getFreshLocalCatalogIdSet('variants');
-          setVariants(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              recentLocalIds: recentIds,
-              maxItems: 3000,
-            })
-          );
-          if (!res.truncated) {
-            variantsServerReady = true;
-            maybeMarkPiecesSyncReady();
-          }
-        } else if (key === 'stockPieces') {
-          const res = await fetchAllActiveStockPiecesFromServer({
-            pageSize: 200,
-            maxPages: 25,
-          });
-          if (cancelled) return;
-          if (res.fromCache) {
-            scheduleReconcileRetry('stockPieces');
-            return;
-          }
-          reconcileRetryCounts.delete('stockPieces');
-          paginationCursorsRef.current.stockPieces = res.lastDoc;
-          serverAnchoredCursorsRef.current.stockPieces = true;
-          fullHydratedCollectionsRef.current.stockPieces = !res.truncated;
-          setCollectionPagination('stockPieces', { hasMore: res.truncated });
-          res.items.forEach(p => {
-            if (p?.uid) usedPieceUidsRef.current.add(p.uid.trim().toUpperCase());
-          });
-          persistUsedUidsLocally();
-          const pendingIds = getPendingOutboxIdsForCollection('stock_pieces');
-          const recentUids = getFreshLocalMintedUidSet();
-          const knownNonActiveUids = new Set(soldPieceCacheRef.current.keys());
-          setStockPieces(prev =>
-            reconcileAuthoritativePieces({
-              serverActivePieces: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              recentLocalMintedUids: recentUids,
-              knownNonActiveUids,
-            })
-          );
-          if (!res.truncated) {
-            piecesServerReady = true;
-            maybeMarkPiecesSyncReady();
-          }
-        } else if (key === 'logs') {
-          const res = await fetchAllOrderedCollectionFromServer<InventoryLog>({
-            collectionName: 'inventory_logs',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled || res.fromCache) return;
-          paginationCursorsRef.current.logs = res.lastDoc;
-          serverAnchoredCursorsRef.current.logs = true;
-          fullHydratedCollectionsRef.current.logs = !res.truncated;
-          setCollectionPagination('logs', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('inventory_logs');
-          setLogs(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              maxItems: 3000,
-            })
-          );
-        } else if (key === 'drawer') {
-          const res = await fetchAllOrderedCollectionFromServer<DrawerTransaction>({
-            collectionName: 'drawer_transactions',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled || res.fromCache) return;
-          paginationCursorsRef.current.drawer = res.lastDoc;
-          serverAnchoredCursorsRef.current.drawer = true;
-          fullHydratedCollectionsRef.current.drawer = !res.truncated;
-          setCollectionPagination('drawer', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('drawer_transactions');
-          setDrawerTransactions(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              maxItems: 3000,
-            })
-          );
-        } else if (key === 'dues') {
-          const res = await fetchAllOrderedCollectionFromServer<DueRecord>({
-            collectionName: 'due_records',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled || res.fromCache) return;
-          paginationCursorsRef.current.dues = res.lastDoc;
-          serverAnchoredCursorsRef.current.dues = true;
-          fullHydratedCollectionsRef.current.dues = !res.truncated;
-          setCollectionPagination('dues', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('due_records');
-          setDues(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              maxItems: 3000,
-            })
-          );
-        } else if (key === 'specialCustomers') {
-          const res = await fetchAllOrderedCollectionFromServer<SpecialCustomer>({
-            collectionName: 'special_customers',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled || res.fromCache) return;
-          paginationCursorsRef.current.specialCustomers = res.lastDoc;
-          serverAnchoredCursorsRef.current.specialCustomers = true;
-          fullHydratedCollectionsRef.current.specialCustomers = !res.truncated;
-          setCollectionPagination('specialCustomers', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('special_customers');
-          setSpecialCustomers(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              maxItems: 3000,
-            })
-          );
-        } else if (key === 'generalSales' && isOwnerSession) {
-          const res = await fetchAllOrderedCollectionFromServer<GeneralCustomerSaleRecord>({
-            collectionName: 'general_customer_sales',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled || res.fromCache) return;
-          paginationCursorsRef.current.generalSales = res.lastDoc;
-          serverAnchoredCursorsRef.current.generalSales = true;
-          fullHydratedCollectionsRef.current.generalSales = !res.truncated;
-          generalSalesHydratedRef.current = !res.truncated;
-          setCollectionPagination('generalSales', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('general_customer_sales');
-          setGeneralCustomerSales(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              maxItems: 3000,
-            })
-          );
-        } else if (key === 'defected' && isOwnerSession) {
-          const res = await fetchAllOrderedCollectionFromServer<DefectedItemRecord>({
-            collectionName: 'defected_items',
-            orderField: 'created_at',
-            orderDirection: 'desc',
-            pageSize: 200,
-            maxPages: 15,
-          });
-          if (cancelled || res.fromCache) return;
-          paginationCursorsRef.current.defected = res.lastDoc;
-          serverAnchoredCursorsRef.current.defected = true;
-          fullHydratedCollectionsRef.current.defected = !res.truncated;
-          setCollectionPagination('defected', { hasMore: res.truncated });
-          const pendingIds = getPendingOutboxIdsForCollection('defected_items');
-          setDefectedItems(prev =>
-            reconcileAuthoritativeCollection({
-              serverDocs: res.items,
-              existing: prev,
-              pendingOutboxIds: pendingIds,
-              maxItems: 3000,
-            })
-          );
-        }
-      } catch (err) {
-        console.warn(`Reconciliation notice (${key}):`, err);
-      } finally {
-        reconcileInFlightKeys.delete(key);
-      }
-    };
-
-    const runCollectionReconciliation = async (
-      keys: Array<keyof InventoryPaginationState>,
-      options?: { force?: boolean }
-    ) => {
-      if (cancelled || !hasFirebaseSessionRef.current) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      const targetKeys = keys.filter(key => {
-        if (!isOwnerSession && (key === 'generalSales' || key === 'defected')) return false;
-        if (!options?.force && fullHydratedCollectionsRef.current[key]) return false;
-        return !reconcileInFlightKeys.has(key);
-      });
-      if (targetKeys.length === 0) return;
-      await Promise.allSettled(targetKeys.map(key => reconcileSingleCollection(key)));
-    };
-
-    reconcileCollectionsRef.current = runCollectionReconciliation;
-
-    const scheduleFullReconcile = (key: keyof InventoryPaginationState) => {
-      // Auto-paginate ONLY small catalog collections (products & variants) required for 100% instant barcode scanning.
-      // Historical collections (stockPieces, logs, drawer, dues, specialCustomers, generalSales, defected) stay
-      // strictly bounded to live limit(50) listeners + on-demand Load More so multi-device sync never exhausts daily quota.
-      if (key !== 'products' && key !== 'variants') return;
-      if (cancelled || fullHydratedCollectionsRef.current[key] || reconcileInFlightKeys.has(key)) return;
-      if (quotaFallbackAppliedRef.current) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (typeof window === 'undefined') {
-        void runCollectionReconciliation([key]);
-        return;
-      }
-      if (reconcileTimers.has(key)) return;
-      const timerId = window.setTimeout(() => {
-        reconcileTimers.delete(key);
-        void runCollectionReconciliation([key]);
-      }, 60);
-      reconcileTimers.set(key, timerId);
-    };
-
-    // Closure-scoped snapshot accumulators for merging dual due_records queries cleanly
-    let liveUnpaidDues: DueRecord[] = [];
-    let liveRecentDues: DueRecord[] = [];
-    let isUnpaidDuesAuthoritative = false;
-    let isRecentDuesAuthoritative = false;
-    let hasReceivedUnpaidDuesSnap = false;
-    let hasReceivedRecentDuesSnap = false;
-
-    const hydrateFallbackFromLocalStorageIfNeeded = () => {
-      if (quotaFallbackAppliedRef.current) return;
-      quotaFallbackAppliedRef.current = true;
-      const cachedProducts = readStoredLocalArray<Product>(STORAGE_KEY_PRODUCTS, []);
-      const cachedVariants = readStoredLocalArray<Variant>(STORAGE_KEY_VARIANTS, []);
-      const cachedPieces = readStoredLocalArray<StockPiece>(STORAGE_KEY_STOCK_PIECES, []).filter(
-        p => p && p.status === 'IN_STOCK'
-      );
-      const cachedLogs = readStoredLocalArray<InventoryLog>(STORAGE_KEY_LOGS, []);
-      const cachedDues = readStoredLocalArray<DueRecord>(STORAGE_KEY_DUES, []);
-      const cachedDrawer = readStoredLocalArray<DrawerTransaction>(STORAGE_KEY_DRAWER, []);
-      const cachedSpecial = readStoredLocalArray<SpecialCustomer>(STORAGE_KEY_SPECIAL_CUSTOMERS, []);
-      const cachedGeneral = readStoredLocalArray<GeneralCustomerSaleRecord>(
-        STORAGE_KEY_GENERAL_CUSTOMER_SALES,
-        []
-      );
-      const cachedDefected = readStoredLocalArray<DefectedItemRecord>(STORAGE_KEY_DEFECTED_ITEMS, []);
-      if (cachedProducts.length > 0) setProducts(prev => (prev.length === 0 ? cachedProducts : prev));
-      if (cachedVariants.length > 0) setVariants(prev => (prev.length === 0 ? cachedVariants : prev));
-      if (cachedPieces.length > 0) setStockPieces(prev => (prev.length === 0 ? cachedPieces : prev));
-      if (cachedLogs.length > 0) setLogs(prev => (prev.length === 0 ? cachedLogs : prev));
-      if (cachedDues.length > 0) setDues(prev => (prev.length === 0 ? cachedDues : prev));
-      if (cachedDrawer.length > 0) setDrawerTransactions(prev => (prev.length === 0 ? cachedDrawer : prev));
-      if (cachedSpecial.length > 0) setSpecialCustomers(prev => (prev.length === 0 ? cachedSpecial : prev));
-      if (cachedGeneral.length > 0) setGeneralCustomerSales(prev => (prev.length === 0 ? cachedGeneral : prev));
-      if (cachedDefected.length > 0) setDefectedItems(prev => (prev.length === 0 ? cachedDefected : prev));
-    };
-
-    const markSyncedFromSnap = (fromCache: boolean) => {
-      if (!fromCache) {
-        hasHydratedStoreRef.current = true;
-        setIsCloudSynced(prev => (prev ? prev : true));
-        setCloudSyncError(prev => (prev && prev.includes('daily read limit') ? null : prev));
-      } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setIsCloudSynced(prev => (prev ? false : prev));
-      }
-    };
-
-    const handleListenerFailure = (label: string, err: unknown, isCritical: boolean) => {
-      const kind = classifyFirestoreSyncError(err);
-      console.warn(`${label} sync error (${kind}):`, err);
-      if (kind === 'QUOTA_EXCEEDED') {
-        hydrateFallbackFromLocalStorageIfNeeded();
-        setCloudSyncError(
-          'Cloud database daily read limit reached (Firestore free tier). Showing last saved local data until quota resets.'
-        );
-      }
-      if (shouldDropCloudSyncOnListenerError(err, isCritical)) {
-        setIsCloudSynced(false);
-      }
-    };
-
-    const setupFirestore = async () => {
-      try {
-        const prodsRef = collection(db, 'products');
-        const varsRef = collection(db, 'variants');
-        const logsRef = collection(db, 'inventory_logs');
-        const duesRef = collection(db, 'due_records');
-        const drawerRefCol = collection(db, 'drawer_transactions');
-        const specialRef = collection(db, 'special_customers');
-        const catsRef = collection(db, 'categories');
-        const generalSalesRef = collection(db, 'general_customer_sales');
-        const defectedRef = collection(db, 'defected_items');
-        const drawerCatsDocRef = doc(db, 'settings', 'drawer_categories');
-        const customSizesDocRef = doc(db, 'settings', 'custom_sizes');
-
-        if (cancelled) return;
-        isInitialSyncDone.current = true;
-        void flushOfflineOutboxToFirestore();
-
-        // Clearing browser cookies, cache, or site data ONLY resets local browser files and must NEVER trigger
-        // any automatic Cloud Firestore deletion. Live onSnapshot listeners immediately re-sync fresh cloud data.
-
-        // Generous 30-minute delta window absorbs multi-device clock skew so live edits & new piece UIDs never miss
-        const deltaSinceIso = new Date(Date.now() - 30 * 60_000).toISOString();
-        const anchorCursorFromSnap = (
-          key: keyof InventoryPaginationState,
-          snap: QuerySnapshot<DocumentData>
-        ) => {
-          const isAuthoritative = !snap.metadata.fromCache;
-          if (
-            snap.docs.length > 0 &&
-            (!paginationCursorsRef.current[key] || (isAuthoritative && !serverAnchoredCursorsRef.current[key]))
-          ) {
-            paginationCursorsRef.current[key] = snap.docs[snap.docs.length - 1];
-            if (isAuthoritative) {
-              serverAnchoredCursorsRef.current[key] = true;
-            }
-          } else if (snap.docs.length === 0 && isAuthoritative && !serverAnchoredCursorsRef.current[key]) {
-            paginationCursorsRef.current[key] = null;
-            serverAnchoredCursorsRef.current[key] = true;
-          }
-        };
-
-        // 1. LIVE BOUNDED LISTENERS
-        // Load full active catalog (products & variants up to 400) in ONE single snapshot so every 8-digit barcode
-        // resolves in 0ms on boot with zero second round-trip and fewer total reads than limit(50) + full reconcile.
-        const LIVE_CATALOG_LIMIT = 400;
-        const prodsQuery = query(prodsRef, orderBy('created_at', 'desc'), limit(LIVE_CATALOG_LIMIT));
-        unsubProds = onSnapshot(prodsQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => ({ ...(d.data() as Product), id: d.id }));
-            const isAuthoritative = !snap.metadata.fromCache;
-            anchorCursorFromSnap('products', snap);
-            if (isAuthoritative) {
-              if (snap.docs.length < LIVE_CATALOG_LIMIT) {
-                fullHydratedCollectionsRef.current.products = true;
-                setCollectionPagination('products', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.products) {
-                setCollectionPagination('products', { hasMore: true });
-                scheduleFullReconcile('products');
-              }
-            }
-            const pendingProdIds = getPendingOutboxIdsForCollection('products');
-            const recentProdIds = getFreshLocalCatalogIdSet('products');
-            setProducts(prev =>
-              mergeLiveWindowWithFullState({
-                liveDocs: liveList,
-                existingDocs: prev,
-                liveLimit: LIVE_CATALOG_LIMIT,
-                isAuthoritative,
-                pendingOutboxIds: pendingProdIds,
-                recentLocalIds: recentProdIds,
-                maxItems: 3000,
-              })
-            );
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Products', err, true);
-        });
-
-        const prodsDeltaQuery = query(
-          prodsRef,
-          where('updated_at', '>=', deltaSinceIso),
-          orderBy('updated_at', 'desc'),
-          limit(LIVE_STOCK_LIMIT)
-        );
-        unsubProdsDelta = onSnapshot(prodsDeltaQuery, (snap) => {
-          if (!snap.empty) {
-            const deltaList = snap.docs.map(d => ({ ...(d.data() as Product), id: d.id }));
-            const pendingProdIds = getPendingOutboxIdsForCollection('products');
-            const isAuthoritative = !snap.metadata.fromCache;
-            setProducts(prev => {
-              const byId = new Map(prev.map(p => [p.id, p]));
-              let changed = false;
-              for (const nextItem of deltaList) {
-                if (!nextItem?.id || pendingProdIds.has(nextItem.id)) continue;
-                const existing = byId.get(nextItem.id);
-                if (
-                  !existing ||
-                  isAuthoritative ||
-                  (nextItem.updated_at || '') >= (existing.updated_at || '')
-                ) {
-                  byId.set(nextItem.id, nextItem);
-                  changed = true;
-                }
-              }
-              return changed
-                ? Array.from(byId.values())
-                    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-                    .slice(0, 3000)
-                : prev;
-            });
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Products delta', err, false);
-        });
-
-        const varsQuery = query(varsRef, orderBy('created_at', 'desc'), limit(LIVE_CATALOG_LIMIT));
-        unsubVars = onSnapshot(varsQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => ({ ...(d.data() as Variant), id: d.id }));
-            const isAuthoritative = !snap.metadata.fromCache;
-            anchorCursorFromSnap('variants', snap);
-            if (isAuthoritative) {
-              if (snap.docs.length < LIVE_CATALOG_LIMIT) {
-                fullHydratedCollectionsRef.current.variants = true;
-                setCollectionPagination('variants', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.variants) {
-                setCollectionPagination('variants', { hasMore: true });
-                scheduleFullReconcile('variants');
-              }
-            }
-            const pendingVarIds = getPendingOutboxIdsForCollection('variants');
-            const recentVarIds = getFreshLocalCatalogIdSet('variants');
-            setVariants(prev =>
-              mergeLiveWindowWithFullState({
-                liveDocs: liveList,
-                existingDocs: prev,
-                liveLimit: LIVE_CATALOG_LIMIT,
-                isAuthoritative,
-                pendingOutboxIds: pendingVarIds,
-                recentLocalIds: recentVarIds,
-                maxItems: 3000,
-              })
-            );
-          }
-          if (!snap.metadata.fromCache && (snap.docs.length < LIVE_CATALOG_LIMIT || fullHydratedCollectionsRef.current.variants)) {
-            variantsServerReady = true;
-            maybeMarkPiecesSyncReady();
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Variants', err, true);
-        });
-
-        // Live updated_at delta listener keeps stock_quantity, price, and SKU updates synchronized across devices even past the top 50 variants
-        const varsDeltaQuery = query(
-          varsRef,
-          where('updated_at', '>=', deltaSinceIso),
-          orderBy('updated_at', 'desc'),
-          limit(LIVE_STOCK_LIMIT)
-        );
-        unsubVarsDelta = onSnapshot(varsDeltaQuery, (snap) => {
-          if (!snap.empty) {
-            const deltaList = snap.docs.map(d => ({ ...(d.data() as Variant), id: d.id }));
-            const pendingVarIds = getPendingOutboxIdsForCollection('variants');
-            const isAuthoritative = !snap.metadata.fromCache;
-            setVariants(prev => {
-              const byId = new Map(prev.map(v => [v.id, v]));
-              let changed = false;
-              for (const nextVar of deltaList) {
-                if (!nextVar?.id || pendingVarIds.has(nextVar.id)) continue;
-                const existing = byId.get(nextVar.id);
-                if (
-                  !existing ||
-                  isAuthoritative ||
-                  (nextVar.updated_at || '') >= (existing.updated_at || '')
-                ) {
-                  byId.set(nextVar.id, nextVar);
-                  changed = true;
-                }
-              }
-              return changed
-                ? Array.from(byId.values())
-                    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-                    .slice(0, 3000)
-                : prev;
-            });
-            if (isAuthoritative) {
-              scheduleStatsRefresh('catalog');
-            }
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Variants delta', err, false);
-        });
-
-        // Active IN_STOCK Pieces Listener + full pagination reconciliation when >50 pieces exist
-        const piecesQuery = query(
-          collection(db, 'stock_pieces'),
-          where('status', '==', 'IN_STOCK'),
-          limit(LIVE_STOCK_LIMIT)
-        );
-        unsubPieces = onSnapshot(piecesQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => {
-              const data = d.data() as StockPiece;
-              return { ...data, uid: data.uid || d.id };
-            });
-            const isAuthoritative = !snap.metadata.fromCache;
-            anchorCursorFromSnap('stockPieces', snap);
-            if (isAuthoritative) {
-              if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                fullHydratedCollectionsRef.current.stockPieces = true;
-                setCollectionPagination('stockPieces', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.stockPieces) {
-                setCollectionPagination('stockPieces', { hasMore: true });
-                scheduleFullReconcile('stockPieces');
-              }
-            }
-            liveList.forEach(p => {
-              if (p.uid) usedPieceUidsRef.current.add(p.uid.trim().toUpperCase());
-            });
-            persistUsedUidsLocally();
-            const pendingPieceIds = getPendingOutboxIdsForCollection('stock_pieces');
-            const recentUids = getFreshLocalMintedUidSet();
-            const knownNonActiveUids = new Set(soldPieceCacheRef.current.keys());
-
-            if (isAuthoritative && snap.docs.length < LIVE_STOCK_LIMIT) {
-              setStockPieces(prev =>
-                reconcileAuthoritativePieces({
-                  serverActivePieces: liveList,
-                  existing: prev,
-                  pendingOutboxIds: pendingPieceIds,
-                  recentLocalMintedUids: recentUids,
-                  knownNonActiveUids,
-                })
-              );
-            } else {
-              setStockPieces(prev => {
-                const byUidUpper = new Map<string, StockPiece>();
-                for (const existing of prev) {
-                  if (existing?.uid && existing.status === 'IN_STOCK') {
-                    const uidUpper = existing.uid.trim().toUpperCase();
-                    if (!knownNonActiveUids.has(uidUpper)) {
-                      byUidUpper.set(uidUpper, existing);
-                    }
-                  }
-                }
-                for (const livePiece of liveList) {
-                  if (!livePiece?.uid || livePiece.status !== 'IN_STOCK') continue;
-                  const uidUpper = livePiece.uid.trim().toUpperCase();
-                  if (pendingPieceIds.has(livePiece.uid) || pendingPieceIds.has(uidUpper)) continue;
-                  if (knownNonActiveUids.has(uidUpper)) continue;
-                  byUidUpper.set(uidUpper, livePiece);
-                }
-                return Array.from(byUidUpper.values()).sort((a, b) =>
-                  (b.created_at || '').localeCompare(a.created_at || '')
-                );
-              });
-            }
-          }
-          if (!snap.metadata.fromCache && (snap.docs.length < LIVE_STOCK_LIMIT || fullHydratedCollectionsRef.current.stockPieces)) {
-            piecesServerReady = true;
-            maybeMarkPiecesSyncReady();
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Stock pieces', err, true);
-        });
-
-        // Redundant stock_pieces delta listeners removed now that tags encode compact variant barcodes directly
-        // (legacy U-* piece tags still resolve via the bounded active listener above + on-demand 1-doc lookup).
-
-        // Live Inventory Logs Listener (limit(50) + full pagination reconciliation when >50)
-        const logsQuery = query(logsRef, orderBy('created_at', 'desc'), limit(LIVE_STOCK_LIMIT));
-        unsubLogs = onSnapshot(logsQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => ({ ...(d.data() as InventoryLog), id: d.id }));
-            const isAuthoritative = !snap.metadata.fromCache;
-            const wasServerAnchored = serverAnchoredCursorsRef.current.logs;
-            anchorCursorFromSnap('logs', snap);
-            if (isAuthoritative) {
-              if (!wasServerAnchored) {
-                fetchedLogRangeStartRef.current = null;
-              }
-              if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                fullHydratedCollectionsRef.current.logs = true;
-                setCollectionPagination('logs', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.logs) {
-                setCollectionPagination('logs', { hasMore: true });
-                scheduleFullReconcile('logs');
-              }
-            }
-            const pendingLogIds = getPendingOutboxIdsForCollection('inventory_logs');
-            setLogs(prev =>
-              mergeLiveWindowWithFullState({
-                liveDocs: liveList,
-                existingDocs: prev,
-                liveLimit: LIVE_STOCK_LIMIT,
-                isAuthoritative,
-                pendingOutboxIds: pendingLogIds,
-                maxItems: 3000,
-              })
-            );
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Inventory logs', err, false);
-        });
-
-        // Live Cash Drawer Listener (limit(50) + full pagination reconciliation when >50)
-        const drawerQuery = query(drawerRefCol, orderBy('created_at', 'desc'), limit(LIVE_STOCK_LIMIT));
-        unsubDrawer = onSnapshot(drawerQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => ({ ...(d.data() as DrawerTransaction), id: d.id }));
-            const isAuthoritative = !snap.metadata.fromCache;
-            anchorCursorFromSnap('drawer', snap);
-            if (isAuthoritative) {
-              if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                fullHydratedCollectionsRef.current.drawer = true;
-                setCollectionPagination('drawer', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.drawer) {
-                setCollectionPagination('drawer', { hasMore: true });
-                scheduleFullReconcile('drawer');
-              }
-            }
-            const pendingDrawerIds = getPendingOutboxIdsForCollection('drawer_transactions');
-            setDrawerTransactions(prev =>
-              mergeLiveWindowWithFullState({
-                liveDocs: liveList,
-                existingDocs: prev,
-                liveLimit: LIVE_STOCK_LIMIT,
-                isAuthoritative,
-                pendingOutboxIds: pendingDrawerIds,
-                maxItems: 3000,
-              })
-            );
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Cash drawer', err, false);
-        });
-
-        // Live Due Records Listeners (unpaid active accounts + recent records + updated_at delta + full reconciliation)
-        const applyMergedDuesSnapshot = () => {
-          if (!hasReceivedUnpaidDuesSnap && !hasReceivedRecentDuesSnap) return;
-          const pendingDueIds = getPendingOutboxIdsForCollection('due_records');
-          setDues(prev => {
-            if (fullHydratedCollectionsRef.current.dues && isRecentDuesAuthoritative && liveRecentDues.length >= LIVE_STOCK_LIMIT) {
-              const windowed = mergeLiveWindowWithFullState({
-                liveDocs: liveRecentDues,
-                existingDocs: prev,
-                liveLimit: LIVE_STOCK_LIMIT,
-                isAuthoritative: true,
-                pendingOutboxIds: pendingDueIds,
-                maxItems: 3000,
-              });
-              const byId = new Map(windowed.map(d => [d.id, d]));
-              for (const unpaid of liveUnpaidDues) {
-                if (unpaid?.id && !pendingDueIds.has(unpaid.id)) {
-                  byId.set(unpaid.id, unpaid);
-                }
-              }
-              return Array.from(byId.values())
-                .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-                .slice(0, 3000);
-            }
-            const merged = mergeDuesWithCache({
-              unpaidDocs: liveUnpaidDues,
-              recentDocs: liveRecentDues,
-              cachedDocs: prev,
-              recentLimit: LIVE_STOCK_LIMIT,
-              isUnpaidAuthoritative: isUnpaidDuesAuthoritative,
-              isRecentAuthoritative: isRecentDuesAuthoritative,
-              maxCached: 3000,
-            });
-            if (pendingDueIds.size === 0) return merged;
-            const existingPending = prev.filter(d => pendingDueIds.has(d.id));
-            return mergeUniqueById(merged, existingPending, true);
-          });
-        };
-
-        const duesUnpaidQuery = query(
-          duesRef,
-          where('status', 'in', ['PENDING', 'PARTIAL']),
-          limit(LIVE_STOCK_LIMIT)
-        );
-        unsubDuesUnpaid = onSnapshot(duesUnpaidQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            hasReceivedUnpaidDuesSnap = true;
-            liveUnpaidDues = snap.docs.map(d => ({ ...(d.data() as DueRecord), id: d.id }));
-            isUnpaidDuesAuthoritative = !snap.metadata.fromCache;
-            if (isUnpaidDuesAuthoritative && snap.docs.length === LIVE_STOCK_LIMIT && !fullHydratedCollectionsRef.current.dues) {
-              scheduleFullReconcile('dues');
-            }
-            applyMergedDuesSnapshot();
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Active dues', err, false);
-        });
-
-        const duesRecentQuery = query(duesRef, orderBy('created_at', 'desc'), limit(LIVE_STOCK_LIMIT));
-        unsubDuesRecent = onSnapshot(duesRecentQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            hasReceivedRecentDuesSnap = true;
-            liveRecentDues = snap.docs.map(d => ({ ...(d.data() as DueRecord), id: d.id }));
-            isRecentDuesAuthoritative = !snap.metadata.fromCache;
-            anchorCursorFromSnap('dues', snap);
-            if (isRecentDuesAuthoritative) {
-              if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                fullHydratedCollectionsRef.current.dues = true;
-                setCollectionPagination('dues', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.dues) {
-                setCollectionPagination('dues', { hasMore: true });
-                scheduleFullReconcile('dues');
-              }
-            }
-            applyMergedDuesSnapshot();
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Recent dues', err, false);
-        });
-
-        const duesDeltaQuery = query(
-          duesRef,
-          where('updated_at', '>=', deltaSinceIso),
-          orderBy('updated_at', 'desc'),
-          limit(LIVE_STOCK_LIMIT)
-        );
-        unsubDuesDelta = onSnapshot(duesDeltaQuery, (snap) => {
-          if (!snap.empty) {
-            const deltaDues = snap.docs.map(d => ({ ...(d.data() as DueRecord), id: d.id }));
-            const pendingDueIds = getPendingOutboxIdsForCollection('due_records');
-            const isAuthoritative = !snap.metadata.fromCache;
-            setDues(prev => {
-              const byId = new Map(prev.map(d => [d.id, d]));
-              let changed = false;
-              for (const nextDue of deltaDues) {
-                if (!nextDue?.id || pendingDueIds.has(nextDue.id)) continue;
-                const existing = byId.get(nextDue.id);
-                if (
-                  !existing ||
-                  isAuthoritative ||
-                  (nextDue.updated_at || '') >= (existing.updated_at || '')
-                ) {
-                  byId.set(nextDue.id, nextDue);
-                  changed = true;
-                }
-              }
-              return changed
-                ? Array.from(byId.values())
-                    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-                    .slice(0, 3000)
-                : prev;
-            });
-            if (isAuthoritative) {
-              scheduleStatsRefresh('dues');
-            }
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Dues delta', err, false);
-        });
-
-        // Live Special Customers Listener (limit(50) + updated_at delta + full reconciliation when >50)
-        const specialQuery = query(specialRef, orderBy('created_at', 'desc'), limit(LIVE_STOCK_LIMIT));
-        unsubSpecial = onSnapshot(specialQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => ({ ...(d.data() as SpecialCustomer), id: d.id }));
-            const isAuthoritative = !snap.metadata.fromCache;
-            anchorCursorFromSnap('specialCustomers', snap);
-            if (isAuthoritative) {
-              if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                fullHydratedCollectionsRef.current.specialCustomers = true;
-                setCollectionPagination('specialCustomers', { hasMore: false });
-              } else if (!fullHydratedCollectionsRef.current.specialCustomers) {
-                setCollectionPagination('specialCustomers', { hasMore: true });
-                scheduleFullReconcile('specialCustomers');
-              }
-            }
-            const pendingSpecialIds = getPendingOutboxIdsForCollection('special_customers');
-            setSpecialCustomers(prev =>
-              mergeLiveWindowWithFullState({
-                liveDocs: liveList,
-                existingDocs: prev,
-                liveLimit: LIVE_STOCK_LIMIT,
-                isAuthoritative,
-                pendingOutboxIds: pendingSpecialIds,
-                maxItems: 3000,
-              })
-            );
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Special customers', err, false);
-        });
-
-        const specialDeltaQuery = query(
-          specialRef,
-          where('updated_at', '>=', deltaSinceIso),
-          orderBy('updated_at', 'desc'),
-          limit(LIVE_STOCK_LIMIT)
-        );
-        unsubSpecialDelta = onSnapshot(specialDeltaQuery, (snap) => {
-          if (!snap.empty) {
-            const deltaList = snap.docs.map(d => ({ ...(d.data() as SpecialCustomer), id: d.id }));
-            const pendingSpecialIds = getPendingOutboxIdsForCollection('special_customers');
-            const isAuthoritative = !snap.metadata.fromCache;
-            setSpecialCustomers(prev => {
-              const byId = new Map(prev.map(sc => [sc.id, sc]));
-              let changed = false;
-              for (const nextCustomer of deltaList) {
-                if (!nextCustomer?.id || pendingSpecialIds.has(nextCustomer.id)) continue;
-                const existing = byId.get(nextCustomer.id);
-                if (
-                  !existing ||
-                  isAuthoritative ||
-                  (nextCustomer.updated_at || '') >= (existing.updated_at || '')
-                ) {
-                  byId.set(nextCustomer.id, nextCustomer);
-                  changed = true;
-                }
-              }
-              return changed
-                ? Array.from(byId.values())
-                    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-                    .slice(0, 3000)
-                : prev;
-            });
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Special customers delta', err, false);
-        });
-
-        // Live Categories & Shared Settings Doc Listeners (keep newly added subcategories, sizes & drawer labels synced instantly across devices)
-        const categoriesQuery = query(catsRef, orderBy('name', 'asc'), limit(100));
-        unsubCategories = onSnapshot(categoriesQuery, (snap) => {
-          if (!snap.empty || !snap.metadata.fromCache) {
-            const liveList = snap.docs.map(d => ({ ...(d.data() as Category), id: d.id }));
-            const pendingCatIds = getPendingOutboxIdsForCollection('categories');
-            setCategories(prev =>
-              mergeOfflineBootList({
-                existing: prev,
-                incoming: liveList,
-                fromCache: snap.metadata.fromCache,
-                pendingOutboxIds: pendingCatIds,
-                maxItems: 200,
-              })
-            );
-          }
-          markSyncedFromSnap(snap.metadata.fromCache);
-        }, (err) => {
-          handleListenerFailure('Categories', err, false);
-        });
-
-        unsubDrawerCats = onSnapshot(drawerCatsDocRef, (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (Array.isArray(data?.categories) && data.categories.length > 0) {
-              setDrawerCategories(
-                data.categories.filter((c: unknown): c is string => typeof c === 'string' && c.trim().length > 0)
-              );
-            }
-          }
-        }, (err) => {
-          handleListenerFailure('Drawer categories', err, false);
-        });
-
-        unsubCustomSizes = onSnapshot(customSizesDocRef, (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (Array.isArray(data?.sizes)) {
-              if (data?.is_full_list === true) {
-                const remoteFull = normalizeSizesList(data.sizes).slice(0, 100);
-                setAvailableSizes(remoteFull);
-                try {
-                  if (typeof window !== 'undefined' && window.localStorage) {
-                    localStorage.setItem(STORAGE_KEY_AVAILABLE_SIZES, JSON.stringify(remoteFull));
-                  }
-                } catch {}
-              } else {
-                const legacyCustom = normalizeCustomSizesList(data.sizes, STANDARD_SIZES);
-                setAvailableSizes(prev => mergeAvailableSizes(prev, legacyCustom).slice(0, 100));
-              }
-            }
-          }
-        }, (err) => {
-          handleListenerFailure('Custom sizes', err, false);
-        });
-
-        if (isOwnerSession) {
-          const generalSalesQuery = query(
-            generalSalesRef,
-            orderBy('created_at', 'desc'),
-            limit(LIVE_STOCK_LIMIT)
-          );
-          unsubGeneralSales = onSnapshot(generalSalesQuery, (snap) => {
-            if (!snap.empty || !snap.metadata.fromCache) {
-              const liveList = snap.docs.map(d => ({
-                ...(d.data() as GeneralCustomerSaleRecord),
-                id: d.id,
-              }));
-              const isAuthoritative = !snap.metadata.fromCache;
-              anchorCursorFromSnap('generalSales', snap);
-              if (isAuthoritative) {
-                if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                  fullHydratedCollectionsRef.current.generalSales = true;
-                  generalSalesHydratedRef.current = true;
-                  setCollectionPagination('generalSales', { hasMore: false });
-                } else if (!fullHydratedCollectionsRef.current.generalSales) {
-                  setCollectionPagination('generalSales', { hasMore: true });
-                  scheduleFullReconcile('generalSales');
-                }
-              }
-              const pendingGeneralIds = getPendingOutboxIdsForCollection('general_customer_sales');
-              setGeneralCustomerSales(prev =>
-                mergeLiveWindowWithFullState({
-                  liveDocs: liveList,
-                  existingDocs: prev,
-                  liveLimit: LIVE_STOCK_LIMIT,
-                  isAuthoritative,
-                  pendingOutboxIds: pendingGeneralIds,
-                  maxItems: 3000,
-                })
-              );
-            }
-            markSyncedFromSnap(snap.metadata.fromCache);
-          }, (err) => {
-            handleListenerFailure('General sales', err, false);
-          });
-
-          const generalSalesDeltaQuery = query(
-            generalSalesRef,
-            where('updated_at', '>=', deltaSinceIso),
-            orderBy('updated_at', 'desc'),
-            limit(LIVE_STOCK_LIMIT)
-          );
-          unsubGeneralSalesDelta = onSnapshot(generalSalesDeltaQuery, (snap) => {
-            if (!snap.empty) {
-              const deltaList = snap.docs.map(d => ({
-                ...(d.data() as GeneralCustomerSaleRecord),
-                id: d.id,
-              }));
-              const pendingGeneralIds = getPendingOutboxIdsForCollection('general_customer_sales');
-              const isAuthoritative = !snap.metadata.fromCache;
-              setGeneralCustomerSales(prev => {
-                const byId = new Map(prev.map(g => [g.id, g]));
-                let changed = false;
-                for (const nextSale of deltaList) {
-                  if (!nextSale?.id || pendingGeneralIds.has(nextSale.id)) continue;
-                  const existing = byId.get(nextSale.id);
-                  if (
-                    !existing ||
-                    isAuthoritative ||
-                    (nextSale.updated_at || '') >= (existing.updated_at || '')
-                  ) {
-                    byId.set(nextSale.id, nextSale);
-                    changed = true;
-                  }
-                }
-                return changed
-                  ? Array.from(byId.values())
-                      .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-                      .slice(0, 3000)
-                  : prev;
-              });
-            }
-            markSyncedFromSnap(snap.metadata.fromCache);
-          }, (err) => {
-            handleListenerFailure('General sales delta', err, false);
-          });
-
-          const defectedQuery = query(defectedRef, orderBy('created_at', 'desc'), limit(LIVE_STOCK_LIMIT));
-          unsubDefected = onSnapshot(defectedQuery, (snap) => {
-            if (!snap.empty || !snap.metadata.fromCache) {
-              const liveList = snap.docs.map(d => ({ ...(d.data() as DefectedItemRecord), id: d.id }));
-              const isAuthoritative = !snap.metadata.fromCache;
-              anchorCursorFromSnap('defected', snap);
-              if (isAuthoritative) {
-                if (snap.docs.length < LIVE_STOCK_LIMIT) {
-                  fullHydratedCollectionsRef.current.defected = true;
-                  setCollectionPagination('defected', { hasMore: false });
-                } else if (!fullHydratedCollectionsRef.current.defected) {
-                  setCollectionPagination('defected', { hasMore: true });
-                  scheduleFullReconcile('defected');
-                }
-              }
-              const pendingDefectedIds = getPendingOutboxIdsForCollection('defected_items');
-              setDefectedItems(prev =>
-                mergeLiveWindowWithFullState({
-                  liveDocs: liveList,
-                  existingDocs: prev,
-                  liveLimit: LIVE_STOCK_LIMIT,
-                  isAuthoritative,
-                  pendingOutboxIds: pendingDefectedIds,
-                  maxItems: 3000,
-                })
-              );
-            }
-            markSyncedFromSnap(snap.metadata.fromCache);
-          }, (err) => {
-            handleListenerFailure('Defected items', err, false);
-          });
-        }
-
-        // 2. SERVER-SIDE AGGREGATIONS (`getCountFromServer` / `getAggregateFromServer`) IN PARALLEL
-        const loadNonLiveInitialData = async () => {
-          try {
-            const [catalogStats, dueStats, drawerStats, customerStats, defectedStats] =
-              await Promise.all([
-                fetchCatalogServerStats().catch(() => null),
-                fetchDueServerStats().catch(() => null),
-                fetchDrawerServerStats().catch(() => null),
-                isOwnerSession ? fetchCustomerServerStats().catch(() => null) : Promise.resolve(null),
-                isOwnerSession ? fetchDefectedServerStats().catch(() => null) : Promise.resolve(null),
-              ]);
-
-            if (cancelled) return;
-
-            setServerStats({
-              catalog: catalogStats,
-              dues: dueStats,
-              drawer: drawerStats,
-              customers: customerStats,
-              defected: defectedStats,
-            });
-          } catch (err) {
-            console.warn('Initial Firestore aggregations notice:', err);
-          }
-        };
-
-        void loadNonLiveInitialData();
-
-        // Live onSnapshot listeners above ALREADY deliver fresh authoritative server data for every collection
-        // and automatically invoke `scheduleFullReconcile(key)` whenever any collection reaches LIVE_STOCK_LIMIT (50).
-        // Simply mark boot timestamp and flush any queued offline outbox mutations without triggering a 9-collection read storm!
-        if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-          lastFullReconcileAtRef.current = Date.now();
-        }
-      } catch (err) {
-        console.warn('Firestore connection initialized, running with hybrid local cache:', err);
-        setIsCloudSynced(false);
-      }
-    };
-
-    setupFirestore();
-
-    return () => {
-      cancelled = true;
-      reconcileCollectionsRef.current = null;
-      reconcileTimers.forEach(timerId => {
-        if (typeof window !== 'undefined') window.clearTimeout(timerId);
-      });
-      reconcileTimers.clear();
-      setPiecesSyncReady(false);
-      if (unsubProds) unsubProds();
-      if (unsubProdsDelta) unsubProdsDelta();
-      if (unsubVars) unsubVars();
-      if (unsubVarsDelta) unsubVarsDelta();
-      if (unsubPieces) unsubPieces();
-      if (unsubLogs) unsubLogs();
-      if (unsubDrawer) unsubDrawer();
-      if (unsubDuesUnpaid) unsubDuesUnpaid();
-      if (unsubDuesRecent) unsubDuesRecent();
-      if (unsubDuesDelta) unsubDuesDelta();
-      if (unsubSpecial) unsubSpecial();
-      if (unsubSpecialDelta) unsubSpecialDelta();
-      if (unsubCategories) unsubCategories();
-      if (unsubDrawerCats) unsubDrawerCats();
-      if (unsubCustomSizes) unsubCustomSizes();
-      if (unsubGeneralSales) unsubGeneralSales();
-      if (unsubGeneralSalesDelta) unsubGeneralSalesDelta();
-      if (unsubDefected) unsubDefected();
-    };
-  }, [firestoreSessionKey]);
-
-  // Automatically backfill globally unique Piece UIDs ONLY for Owner when full unpaginated catalog + pieces are 100% server-hydrated
-  useEffect(() => {
-    if (
-      !piecesSyncReady ||
-      !isOwnerAdminRef.current ||
-      variants.length === 0 ||
-      pagination.variants.hasMore ||
-      pagination.stockPieces.hasMore ||
-      !fullHydratedCollectionsRef.current.products ||
-      !fullHydratedCollectionsRef.current.variants ||
-      !fullHydratedCollectionsRef.current.stockPieces
-    ) {
+    if (!role || variants.length === 0) {
       return;
     }
     const fabricProductIds = new Set(
@@ -2851,7 +1158,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const fabricVariantIds = new Set(
       variants.filter(v => fabricProductIds.has(v.product_id)).map(v => v.id)
     );
-    const { nextPieces, addedPieces, updatedPieces, changed } = backfillMissingPiecesForVariants(
+    const { nextPieces, updatedPieces, changed } = backfillMissingPiecesForVariants(
       variants,
       stockPieces,
       usedPieceUidsRef.current,
@@ -2863,22 +1170,12 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         rememberNonActivePieces(updatedPieces);
       }
       setStockPieces(nextPieces.filter(p => p && p.status === 'IN_STOCK'));
-      const piecesAllowedForRole = filterBackfillPiecesForRole({
-        isOwnerAdmin: isOwnerAdminRef.current,
-        hasFirebaseSession,
-        addedPieces,
-        updatedPieces,
-      });
-      if (piecesAllowedForRole.length > 0) {
-        persistPiecesToFirestore(piecesAllowedForRole);
-      }
     }
-  }, [piecesSyncReady, products, variants, stockPieces, hasFirebaseSession, pagination.variants.hasMore, pagination.stockPieces.hasMore]);
+  }, [role, products, variants, stockPieces]);
 
-  // Debounced offline localStorage cache persistence (writes ONLY while authenticated; resets cleanly on sign-out OR account switch)
+  // Debounced localStorage cache persistence (writes ONLY while authenticated; preserves data across role switches)
   const hasActiveRoleRef = useRef<boolean>(Boolean(role));
   hasActiveRoleRef.current = Boolean(role);
-  const prevAccountSessionKeyRef = useRef<string | null>(activeAccountSessionKey);
 
   const pendingCacheWritesRef = useRef<Map<string, { value: unknown; afterWrite?: () => void }>>(new Map());
 
@@ -2896,14 +1193,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     pendingCacheWritesRef.current.clear();
   };
-
-  useEffect(() => {
-    const prevKey = prevAccountSessionKeyRef.current;
-    prevAccountSessionKeyRef.current = activeAccountSessionKey;
-    if ((prevKey && !activeAccountSessionKey) || (prevKey && activeAccountSessionKey && prevKey !== activeAccountSessionKey)) {
-      resetInMemoryStoreState({ keepOutbox: true });
-    }
-  }, [activeAccountSessionKey]);
 
   const scheduleLocalCacheWrite = (key: string, value: unknown, afterWrite?: () => void) => {
     if (typeof window === 'undefined' || !hasActiveRoleRef.current || !hasHydratedStoreRef.current) return;
@@ -3048,33 +1337,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (inMemory) {
       const clean = normalizeRetainedReceiptRecord(inMemory);
       if (clean) return clean;
-    }
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (hasFirebaseSession && browserOnline) {
-      try {
-        const snap = await getDocServerFirst(doc(db, 'receipts', cleanBill));
-        if (snap.exists()) {
-          const fetched = normalizeRetainedReceiptRecord({
-            ...snap.data(),
-            uniqueBillRecordNo: snap.id,
-          });
-          if (fetched) {
-            setRetainedReceipts(prev =>
-              trimRetainedReceiptsForCache(
-                {
-                  ...prev,
-                  [fetched.uniqueBillRecordNo]: fetched,
-                },
-                MAX_CACHED_RECEIPTS_IN_MEMORY
-              )
-            );
-            return fetched;
-          }
-        }
-      } catch (err) {
-        console.warn('Firestore getOrFetchRetainedReceipt failed:', err);
-      }
     }
 
     return null;
@@ -3256,7 +1518,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       [],
       [],
       existingSkus,
-      'ARSHOD',
+      getActiveBranding().skuPrefix,
       existingDesignCodes
     );
 
@@ -4435,36 +2697,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             data: { ...patch, updated_at: nowIso },
           }))
         );
-      } else if (hasFirebaseSession && !isOwnerAdmin) {
-        getDocsServerFirst(query(collection(db, 'general_customer_sales'), where('receipt_number', '==', normalizedBill), limit(SEARCH_QUERY_LIMIT)))
-          .then(snap => {
-            snap.docs.forEach(d => {
-              const g = d.data() as GeneralCustomerSaleRecord;
-              const nextPaid = dueAdjustment
-                ? dueAdjustment.updatedDue.paid_amount_bdt
-                : Math.max(0, Math.round((g.paid_amount_bdt || 0) - actualCashRefundBDT));
-              const nextDue = dueAdjustment
-                ? dueAdjustment.updatedDue.due_amount_bdt
-                : Math.max(0, Math.round((g.due_amount_bdt || 0) - dueCreditAppliedBDT));
-              const nextBill = dueAdjustment
-                ? dueAdjustment.updatedDue.total_bill_bdt
-                : Math.max(nextPaid + nextDue, Math.max(0, Math.round((g.total_bill_bdt || 0) - actualCashRefundBDT - dueCreditAppliedBDT)));
-              dispatchFirestoreMixedOps([
-                {
-                  kind: 'update',
-                  col: 'general_customer_sales',
-                  id: d.id,
-                  data: {
-                    total_bill_bdt: nextBill,
-                    paid_amount_bdt: nextPaid,
-                    due_amount_bdt: nextDue,
-                    updated_at: nowIso,
-                  },
-                },
-              ]);
-            });
-          })
-          .catch(() => {});
       }
     }
 
@@ -5014,36 +3246,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             data: { ...patch, updated_at: saleIso },
           }))
         );
-      } else if (hasFirebaseSession && !isOwnerAdmin) {
-        getDocsServerFirst(query(collection(db, 'general_customer_sales'), where('receipt_number', '==', normalizedBill), limit(SEARCH_QUERY_LIMIT)))
-          .then(snap => {
-            snap.docs.forEach(d => {
-              const g = d.data() as GeneralCustomerSaleRecord;
-              const nextPaid = dueAdjustment
-                ? dueAdjustment.updatedDue.paid_amount_bdt
-                : Math.max(0, Math.round((g.paid_amount_bdt || 0) - financials.actualCashRefundBDT));
-              const nextDue = dueAdjustment
-                ? dueAdjustment.updatedDue.due_amount_bdt
-                : Math.max(0, Math.round((g.due_amount_bdt || 0) - financials.surplusDueWaivedBDT));
-              const nextBill = dueAdjustment
-                ? dueAdjustment.updatedDue.total_bill_bdt
-                : Math.max(nextPaid + nextDue, Math.max(0, Math.round((g.total_bill_bdt || 0) - financials.actualCashRefundBDT - financials.surplusDueWaivedBDT)));
-              dispatchFirestoreMixedOps([
-                {
-                  kind: 'update',
-                  col: 'general_customer_sales',
-                  id: d.id,
-                  data: {
-                    total_bill_bdt: nextBill,
-                    paid_amount_bdt: nextPaid,
-                    due_amount_bdt: nextDue,
-                    updated_at: saleIso,
-                  },
-                },
-              ]);
-            });
-          })
-          .catch(() => {});
       }
     }
 
@@ -5061,7 +3263,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     // Retain complete duplicate-ready exchange receipt snapshot keyed by exchangeReceiptNo
     const exchangeLang: ReceiptLanguage =
-      typeof window !== 'undefined' && window.localStorage?.getItem('arshod_language') === 'bn'
+      typeof window !== 'undefined' && window.localStorage?.getItem('store_pos_lang_pref_v1') === 'bn'
         ? 'bn'
         : 'en';
     const exchangeDailySerial = computeHistoricalDailyInvoiceSerial(
@@ -5116,87 +3318,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (p?.uid) pieceMap.set(p.uid.trim().toUpperCase(), p);
     });
     soldPieceCacheRef.current.forEach((p, uid) => pieceMap.set(uid, p));
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (hasFirebaseSession && browserOnline) {
-      try {
-        const logsSnap = await getDocsServerFirst(
-          query(collection(db, 'inventory_logs'), where('receipt_number', '==', cleanRec), limit(SEARCH_QUERY_LIMIT))
-        );
-        logsSnap.docs.forEach(d => {
-          logMap.set(d.id, { ...(d.data() as InventoryLog), id: d.id });
-        });
-      } catch (err) {
-        console.warn('prepareVoidBillAssets receipt logs fetch failed:', err);
-      }
-
-      // Collect any explicit piece_uids referenced on matching SALE logs for this bill
-      const explicitUids = new Set<string>();
-      logMap.forEach(l => {
-        const logRec = normalizeReceiptCode(l.receipt_number || extractReceiptNumber(l.notes));
-        if (logRec === cleanRec && Array.isArray(l.piece_uids)) {
-          l.piece_uids.forEach(u => {
-            const cleanUid = (u || '').trim().toUpperCase();
-            if (cleanUid && !pieceMap.has(cleanUid)) {
-              explicitUids.add(cleanUid);
-            }
-          });
-        }
-      });
-
-      try {
-        const piecesByRecPromise = getDocsServerFirst(
-          query(collection(db, 'stock_pieces'), where('receipt_number', '==', cleanRec), limit(LIVE_STOCK_LIMIT))
-        );
-        const explicitPiecePromises = Array.from(explicitUids)
-          .slice(0, 60)
-          .map(uid => getDocServerFirst(doc(db, 'stock_pieces', uid)));
-
-        const [piecesByRecSnap, ...explicitSnaps] = await Promise.all([
-          piecesByRecPromise,
-          ...explicitPiecePromises,
-        ]);
-
-        piecesByRecSnap.docs.forEach(d => {
-          const piece = d.data() as StockPiece;
-          if (piece?.uid) pieceMap.set(piece.uid.trim().toUpperCase(), piece);
-        });
-        explicitSnaps.forEach(s => {
-          if (s.exists()) {
-            const piece = s.data() as StockPiece;
-            if (piece?.uid) pieceMap.set(piece.uid.trim().toUpperCase(), piece);
-          }
-        });
-      } catch (err) {
-        console.warn('prepareVoidBillAssets sold pieces fetch failed:', err);
-      }
-
-      // Also ensure any matching general_customer_sales / due_records outside live window are fetched & merged
-      try {
-        const [genSnap, dueSnap] = await Promise.all([
-          getDocsServerFirst(query(collection(db, 'general_customer_sales'), where('receipt_number', '==', cleanRec), limit(SEARCH_QUERY_LIMIT))),
-          getDocsServerFirst(query(collection(db, 'due_records'), where('receipt_number', '==', cleanRec), limit(SEARCH_QUERY_LIMIT))),
-        ]);
-        if (!genSnap.empty) {
-          const fetchedGen = genSnap.docs.map(d => ({ ...(d.data() as GeneralCustomerSaleRecord), id: d.id }));
-          setGeneralCustomerSales(prev => {
-            const map = new Map(prev.map(g => [g.id, g]));
-            fetchedGen.forEach(g => map.set(g.id, g));
-            return Array.from(map.values()).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-          });
-        }
-        if (!dueSnap.empty) {
-          const fetchedDues = dueSnap.docs.map(d => ({ ...(d.data() as DueRecord), id: d.id }));
-          setDues(prev => {
-            const map = new Map(prev.map(d => [d.id, d]));
-            fetchedDues.forEach(d => map.set(d.id, d));
-            return Array.from(map.values()).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-          });
-        }
-      } catch (err) {
-        console.warn('prepareVoidBillAssets linked ledger fetch notice:', err);
-      }
-    }
 
     const extraLogs = Array.from(logMap.values()).filter(
       l =>
@@ -5389,100 +3510,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let extraDefectedItems: DefectedItemRecord[] = [];
     let extraDues: DueRecord[] = [];
     let extraGeneralSales: GeneralCustomerSaleRecord[] = [];
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (hasFirebaseSession && browserOnline) {
-      const explicitUids = Array.isArray(log?.piece_uids)
-        ? Array.from(
-            new Set(log.piece_uids.map(u => (u || '').trim().toUpperCase()).filter(Boolean))
-          ).filter(uid => !pieceMap.has(uid))
-        : [];
-
-      if (explicitUids.length > 0) {
-        try {
-          const explicitSnaps = await Promise.all(
-            explicitUids.slice(0, 60).map(uid => getDocServerFirst(doc(db, 'stock_pieces', uid)))
-          );
-          explicitSnaps.forEach(s => {
-            if (s.exists()) {
-              const piece = s.data() as StockPiece;
-              if (piece?.uid) pieceMap.set(piece.uid.trim().toUpperCase(), piece);
-            }
-          });
-        } catch (err) {
-          console.warn('prepareUndoStockLogAssets piece fetch failed:', err);
-        }
-      }
-
-      if (log?.is_return && log?.is_defected && log?.variant_id) {
-        try {
-          const defSnap = await getDocsServerFirst(
-            query(
-              collection(db, 'defected_items'),
-              where('variant_id', '==', log.variant_id),
-              limit(SEARCH_QUERY_LIMIT)
-            )
-          );
-          if (!defSnap.empty) {
-            extraDefectedItems = defSnap.docs.map(d => ({
-              ...(d.data() as DefectedItemRecord),
-              id: d.id,
-            }));
-          }
-        } catch (err) {
-          console.warn('prepareUndoStockLogAssets defected_items fetch failed:', err);
-        }
-      }
-
-      const cleanRec = normalizeReceiptCode(
-        log?.receipt_number || extractReceiptNumber(log?.notes)
-      );
-      if (log?.is_return && cleanRec) {
-        try {
-          const [genSnap, dueSnap] = await Promise.all([
-            getDocsServerFirst(
-              query(
-                collection(db, 'general_customer_sales'),
-                where('receipt_number', '==', cleanRec),
-                limit(SEARCH_QUERY_LIMIT)
-              )
-            ),
-            getDocsServerFirst(
-              query(
-                collection(db, 'due_records'),
-                where('receipt_number', '==', cleanRec),
-                limit(SEARCH_QUERY_LIMIT)
-              )
-            ),
-          ]);
-          if (!genSnap.empty) {
-            extraGeneralSales = genSnap.docs.map(d => ({
-              ...(d.data() as GeneralCustomerSaleRecord),
-              id: d.id,
-            }));
-            setGeneralCustomerSales(prev => {
-              const map = new Map(prev.map(g => [g.id, g]));
-              extraGeneralSales.forEach(g => map.set(g.id, g));
-              return Array.from(map.values()).sort((a, b) =>
-                (b.created_at || '').localeCompare(a.created_at || '')
-              );
-            });
-          }
-          if (!dueSnap.empty) {
-            extraDues = dueSnap.docs.map(d => ({ ...(d.data() as DueRecord), id: d.id }));
-            setDues(prev => {
-              const map = new Map(prev.map(d => [d.id, d]));
-              extraDues.forEach(d => map.set(d.id, d));
-              return Array.from(map.values()).sort((a, b) =>
-                (b.created_at || '').localeCompare(a.created_at || '')
-              );
-            });
-          }
-        } catch (err) {
-          console.warn('prepareUndoStockLogAssets linked ledger fetch notice:', err);
-        }
-      }
-    }
 
     return {
       extraPieces: Array.from(pieceMap.values()),
@@ -6107,590 +4134,34 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     options?: { verifyOnlinePiece?: boolean }
   ): Promise<BarcodeLookupResult> => {
     const clean = normalizeScannedBarcode(rawCode);
-    const syncResult = findByBarcodeCode(clean);
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-
-    if (
-      options?.verifyOnlinePiece &&
-      syncResult.kind === 'PIECE_MATCH' &&
-      hasFirebaseSession &&
-      browserOnline &&
-      !getPendingOutboxIdsForCollection('stock_pieces').has(clean)
-    ) {
-      try {
-        const serverSnap = await getDocServerFirst(doc(db, 'stock_pieces', clean), 2500);
-        if (serverSnap && serverSnap.exists()) {
-          const serverPiece = serverSnap.data() as StockPiece;
-          if (serverPiece?.status === 'SOLD' || serverPiece?.status === 'REMOVED') {
-            rememberNonActivePieces([serverPiece]);
-            setStockPieces(prev => prev.filter(p => p.uid.toUpperCase() !== clean));
-            setPosCartRaw(prev =>
-              prev.flatMap(item => {
-                if (!item.scannedPieceUids?.some(uid => uid.toUpperCase() === clean)) {
-                  return [item];
-                }
-                const nextUids = item.scannedPieceUids.filter(uid => uid.toUpperCase() !== clean);
-                const removedCount = item.scannedPieceUids.length - nextUids.length;
-                const nextQty = Math.max(0, item.quantity - removedCount);
-                if (nextQty <= 0) return [];
-                return [{ ...item, quantity: nextQty, scannedPieceUids: nextUids }];
-              })
-            );
-            if (serverPiece.status === 'SOLD') {
-              return {
-                kind: 'ALREADY_SOLD',
-                piece: serverPiece,
-                variant: syncResult.variant,
-                product: syncResult.product,
-              };
-            }
-            return { kind: 'REMOVED', piece: serverPiece };
-          }
-          if (serverPiece?.status === 'IN_STOCK') {
-            return { ...syncResult, piece: serverPiece };
-          }
-        }
-      } catch {
-        // Offline / transient server timeout gracefully keeps syncResult
-      }
-    }
-
-    if (
-      options?.verifyOnlinePiece &&
-      syncResult.kind === 'SKU_MATCH' &&
-      hasFirebaseSession &&
-      browserOnline &&
-      !getPendingOutboxIdsForCollection('variants').has(syncResult.variant.id)
-    ) {
-      try {
-        const vSnap = await getDocServerFirst(doc(db, 'variants', syncResult.variant.id), 2500);
-        if (vSnap.exists()) {
-          const liveVariant = { ...(vSnap.data() as Variant), id: vSnap.id };
-          setVariants(prev => mergeUniqueById(prev, [liveVariant]));
-          return { ...syncResult, variant: liveVariant };
-        }
-      } catch {
-        // Keep cached variant on transient timeout
-      }
-    }
-
-    if (syncResult.kind !== 'NOT_FOUND') {
-      return syncResult;
-    }
-
-    if (!hasFirebaseSession || !browserOnline || !clean) {
-      return syncResult;
-    }
-
-    try {
-      if (isPieceUidFormat(clean)) {
-        let piece: StockPiece | null = null;
-        const snap = await getDocServerFirst(doc(db, 'stock_pieces', clean), 4500);
-        if (snap.exists()) {
-          piece = snap.data() as StockPiece;
-        } else {
-          // Fallback indexed query in case a legacy piece doc ID differs from its uid field
-          const uidQuerySnap = await getDocsServerFirst(
-            query(collection(db, 'stock_pieces'), where('uid', '==', clean), limit(1)),
-            4500
-          );
-          if (!uidQuerySnap.empty) {
-            piece = uidQuerySnap.docs[0].data() as StockPiece;
-          }
-        }
-
-        if (!piece) {
-          return syncResult;
-        }
-
-        if (piece?.uid) {
-          usedPieceUidsRef.current.add(piece.uid.trim().toUpperCase());
-          if (piece.status !== 'IN_STOCK') {
-            soldPieceCacheRef.current.set(piece.uid.trim().toUpperCase(), piece);
-          }
-        }
-        let variant = variants.find(v => v.id === piece!.variant_id);
-        if (!variant && piece.variant_id) {
-          const vSnap = await getDocServerFirst(doc(db, 'variants', piece.variant_id));
-          if (vSnap.exists()) {
-            variant = { ...(vSnap.data() as Variant), id: vSnap.id };
-            setVariants(prev => mergeUniqueById(prev, [variant!]));
-          }
-        }
-        const targetProductId = variant?.product_id || piece.product_id;
-        let product = products.find(p => p.id === targetProductId);
-        if (!product && targetProductId) {
-          const pSnap = await getDocServerFirst(doc(db, 'products', targetProductId));
-          if (pSnap.exists()) {
-            product = { ...(pSnap.data() as Product), id: pSnap.id };
-            setProducts(prev => mergeUniqueById(prev, [product!]));
-          }
-        }
-
-        if (piece.status === 'SOLD') {
-          return { kind: 'ALREADY_SOLD', piece, variant, product };
-        }
-        if (piece.status === 'REMOVED') {
-          return { kind: 'REMOVED', piece };
-        }
-        if (piece.status === 'IN_STOCK' && variant && product) {
-          setStockPieces(prev =>
-            prev.some(p => p.uid.toUpperCase() === piece!.uid.toUpperCase()) ? prev : [piece!, ...prev]
-          );
-          const category = categories.find(c => c.id === product!.category_id);
-          return { kind: 'PIECE_MATCH', piece, variant, product, category };
-        }
-      } else {
-        const isCompact8Digit = /^\d{8}$/.test(clean);
-
-        // 0. Check latest variantsRef.current directly (handles the case where variant is already in memory
-        //    but its parent product doc arrived slightly later, or variantsRef updated right after syncResult)
-        let fetchedVar: Variant | undefined = variantsRef.current.find(v =>
-          variantMatchesScanCode(v, clean)
-        );
-
-        // 1. Direct indexed SKU & barcode_value query first (skip pointless SKU equality queries for pure 8-digit hashes)
-        if (!fetchedVar && !isCompact8Digit) {
-          const rawTrimmed = String(rawCode || '').trim();
-          let varSnap = await getDocsServerFirst(
-            query(collection(db, 'variants'), where('sku', '==', clean), limit(5)),
-            4500
-          );
-          if (varSnap.empty && rawTrimmed && rawTrimmed !== clean) {
-            varSnap = await getDocsServerFirst(
-              query(collection(db, 'variants'), where('sku', '==', rawTrimmed), limit(5)),
-              4500
-            );
-          }
-          if (varSnap.empty) {
-            varSnap = await getDocsServerFirst(
-              query(collection(db, 'variants'), where('barcode_value', '==', clean), limit(5)),
-              4500
-            );
-          }
-          if (!varSnap.empty) {
-            fetchedVar = { ...(varSnap.docs[0].data() as Variant), id: varSnap.docs[0].id };
-          }
-        }
-
-        // 2. Resilient fallback for 8-digit short barcodes or unhydrated catalog:
-        //    Fetch live variants from Cloud Firestore so brand-new or legacy variants (even without created_at) always resolve.
-        if (!fetchedVar && !quotaFallbackAppliedRef.current) {
-          // Re-check variantsRef in case background hydration completed while awaiting above
-          fetchedVar = variantsRef.current.find(v => variantMatchesScanCode(v, clean));
-        }
-
-        if (!fetchedVar && !quotaFallbackAppliedRef.current) {
-          const nowMs = Date.now();
-          const allow8DigitRefresh =
-            isCompact8Digit && nowMs - last8DigitServerRefreshRef.current >= 15_000;
-          const shouldRefreshVariantsFromServer =
-            !fullHydratedCollectionsRef.current.variants || allow8DigitRefresh;
-          if (shouldRefreshVariantsFromServer) {
-            if (isCompact8Digit) {
-              last8DigitServerRefreshRef.current = nowMs;
-            }
-            const serverVarsRes = await fetchAllOrderedCollectionFromServer<Variant>({
-              collectionName: 'variants',
-              orderField: 'created_at',
-              orderDirection: 'desc',
-              pageSize: 200,
-              maxPages: 15,
-            });
-            if (serverVarsRes.items.length > 0) {
-              if (!serverVarsRes.fromCache) {
-                const pendingVarIds = getPendingOutboxIdsForCollection('variants');
-                const recentVarIds = getFreshLocalCatalogIdSet('variants');
-                setVariants(prev =>
-                  reconcileAuthoritativeCollection({
-                    serverDocs: serverVarsRes.items,
-                    existing: prev,
-                    pendingOutboxIds: pendingVarIds,
-                    recentLocalIds: recentVarIds,
-                    maxItems: 3000,
-                  })
-                );
-              }
-              fetchedVar = serverVarsRes.items.find(v => variantMatchesScanCode(v, clean));
-            }
-
-            // Legacy safety net: if an 8-digit code still didn't match, check unordered variants
-            // in case an older migrated Firestore doc is missing the `created_at` field
-            if (!fetchedVar && isCompact8Digit) {
-              try {
-                const unorderedSnap = await getDocsServerFirst(
-                  query(collection(db, 'variants'), limit(600)),
-                  4500
-                );
-                const unorderedVars = unorderedSnap.docs.map(d => ({ ...(d.data() as Variant), id: d.id }));
-                fetchedVar = unorderedVars.find(v => variantMatchesScanCode(v, clean));
-                if (fetchedVar) {
-                  setVariants(prev => mergeUniqueById(prev, [fetchedVar!]));
-                }
-              } catch {
-                // ignore unordered fallback errors
-              }
-            }
-          }
-        }
-
-        // 3. Final fallback: check stock_pieces/{clean} in case a legacy piece UID did not match /^U-.../
-        if (!fetchedVar) {
-          try {
-            const directPieceSnap = await getDocServerFirst(doc(db, 'stock_pieces', clean), 3000);
-            if (directPieceSnap.exists()) {
-              const directPiece = directPieceSnap.data() as StockPiece;
-              let pVariant = variants.find(v => v.id === directPiece.variant_id);
-              if (!pVariant && directPiece.variant_id) {
-                const vSnap = await getDocServerFirst(doc(db, 'variants', directPiece.variant_id), 3000);
-                if (vSnap.exists()) {
-                  pVariant = { ...(vSnap.data() as Variant), id: vSnap.id };
-                  setVariants(prev => mergeUniqueById(prev, [pVariant!]));
-                }
-              }
-              const pProdId = pVariant?.product_id || directPiece.product_id;
-              let pProduct = products.find(p => p.id === pProdId);
-              if (!pProduct && pProdId) {
-                const pSnap = await getDocServerFirst(doc(db, 'products', pProdId), 3000);
-                if (pSnap.exists()) {
-                  pProduct = { ...(pSnap.data() as Product), id: pSnap.id };
-                  setProducts(prev => mergeUniqueById(prev, [pProduct!]));
-                }
-              }
-              if (directPiece.status === 'SOLD') {
-                return { kind: 'ALREADY_SOLD', piece: directPiece, variant: pVariant, product: pProduct };
-              }
-              if (directPiece.status === 'REMOVED') {
-                return { kind: 'REMOVED', piece: directPiece };
-              }
-              if (directPiece.status === 'IN_STOCK' && pVariant && pProduct) {
-                setStockPieces(prev =>
-                  prev.some(p => p.uid.toUpperCase() === directPiece.uid.toUpperCase()) ? prev : [directPiece, ...prev]
-                );
-                const category = categories.find(c => c.id === pProduct.category_id);
-                return { kind: 'PIECE_MATCH', piece: directPiece, variant: pVariant, product: pProduct, category };
-              }
-            }
-          } catch {
-            // ignore direct piece fallback errors
-          }
-        }
-
-        if (fetchedVar) {
-          setVariants(prev => mergeUniqueById(prev, [fetchedVar!]));
-          let fetchedProd = productsRef.current.find(p => p.id === fetchedVar!.product_id);
-          if (!fetchedProd && fetchedVar.product_id) {
-            const pSnap = await getDocServerFirst(doc(db, 'products', fetchedVar.product_id));
-            if (pSnap.exists()) {
-              fetchedProd = { ...(pSnap.data() as Product), id: pSnap.id };
-              setProducts(prev => mergeUniqueById(prev, [fetchedProd!]));
-            }
-          }
-          if (fetchedProd) {
-            const category = categoriesRef.current.find(c => c.id === fetchedProd!.category_id);
-            return { kind: 'SKU_MATCH', variant: fetchedVar, product: fetchedProd, category };
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('On-demand barcode UID lookup notice:', err);
-    }
-
-    return syncResult;
+    return findByBarcodeCode(clean);
   };
 
-  // On-demand receipt lookup for 7-day Return & Exchange verification when a receipt is older than loaded window
+  // On-demand receipt lookup for 7-day Return & Exchange verification
   const lookupSaleLogsByReceiptAsync = async (receiptNumber: string): Promise<InventoryLog[]> => {
     const cleanRec = normalizeReceiptInput(receiptNumber);
     if (!cleanRec || cleanRec.length < 5) return [];
 
-    const existingInMemory = logsRef.current.filter(
+    return logsRef.current.filter(
       l =>
         l.type === 'SALE' &&
         normalizeReceiptCode(l.receipt_number || extractReceiptNumber(l.notes)) === cleanRec
     );
-    if (existingInMemory.length > 0) {
-      return existingInMemory;
-    }
-
-    const cachedEntry = receiptLogLookupCacheRef.current.get(cleanRec);
-    if (cachedEntry) {
-      const isHit = cachedEntry.logs.length > 0;
-      const isFreshMiss = Date.now() - cachedEntry.fetchedAt < 15_000;
-      if (isHit || isFreshMiss) {
-        return cachedEntry.logs;
-      }
-      receiptLogLookupCacheRef.current.delete(cleanRec);
-    }
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (!hasFirebaseSession || !browserOnline) {
-      return [];
-    }
-
-    try {
-      const [logsSnap, dueSnap] = await Promise.all([
-        getDocsServerFirst(query(collection(db, 'inventory_logs'), where('receipt_number', '==', cleanRec), limit(SEARCH_QUERY_LIMIT))),
-        getDocsServerFirst(query(collection(db, 'due_records'), where('receipt_number', '==', cleanRec), limit(SEARCH_QUERY_LIMIT))),
-      ]);
-      const fetchedLogs = logsSnap.docs.map(d => ({ ...(d.data() as InventoryLog), id: d.id }));
-      receiptLogLookupCacheRef.current.set(cleanRec, {
-        logs: fetchedLogs,
-        fetchedAt: Date.now(),
-      });
-
-      if (fetchedLogs.length > 0) {
-        setLogs(prev =>
-          mergeUniqueById(prev, fetchedLogs)
-            .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-            .slice(0, MAX_CACHED_LOGS)
-        );
-      }
-
-      if (!dueSnap.empty) {
-        const fetchedDues = dueSnap.docs.map(d => ({ ...(d.data() as DueRecord), id: d.id }));
-        setDues(prev =>
-          mergeUniqueById(prev, fetchedDues)
-            .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-            .slice(0, MAX_CACHED_DUES)
-        );
-      }
-
-      return fetchedLogs;
-    } catch (err) {
-      console.warn('On-demand receipt lookup notice:', err);
-      return [];
-    }
   };
 
-  // Bounded range hydration for BOTH Owner Analytics AND Staff Today Dashboard
-  // Paginates inventory_logs, drawer_transactions, and due_records (created OR updated in range) cleanly with server-first startAfter.
-  const ensureLogsLoadedForRange = async (startIso: string): Promise<void> => {
-    if (!startIso) return;
-    lastRequestedLogRangeStartRef.current = startIso;
-    if (!hasFirebaseSession) return;
-    const p = paginationRef.current;
-    if (
-      !p.logs.hasMore &&
-      !p.drawer.hasMore &&
-      !p.dues.hasMore &&
-      serverAnchoredCursorsRef.current.logs
-    ) {
-      return;
-    }
-    if (fetchedLogRangeStartRef.current && startIso >= fetchedLogRangeStartRef.current) return;
-    if (rangeLogsFetchInFlightRef.current) {
-      await rangeLogsFetchInFlightRef.current;
-      if (fetchedLogRangeStartRef.current && startIso >= fetchedLogRangeStartRef.current) return;
-    }
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (!browserOnline) return;
-
-    const paginateRangeQuery = async <T extends { id: string }>(
-      colName: string,
-      field: 'created_at' | 'updated_at',
-      sinceIso: string
-    ): Promise<T[]> => {
-      const PAGE_LIMIT = 100;
-      const MAX_PAGES = 25;
-      const collected: T[] = [];
-      let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const snap: QuerySnapshot<DocumentData> = await getDocsServerFirst(
-          query(
-            collection(db, colName),
-            where(field, '>=', sinceIso),
-            orderBy(field, 'desc'),
-            ...(cursor ? [startAfter(cursor)] : []),
-            limit(PAGE_LIMIT)
-          )
-        );
-        if (snap.empty) break;
-        snap.docs.forEach(d => {
-          collected.push({ ...(d.data() as T), id: d.id });
-        });
-        if (snap.docs.length < PAGE_LIMIT) break;
-        cursor = snap.docs[snap.docs.length - 1];
-      }
-      return collected;
-    };
-
-    const task = (async () => {
-      try {
-        const [fetchedLogs, fetchedDrawer, fetchedDuesCreated, fetchedDuesUpdated] = await Promise.all([
-          paginateRangeQuery<InventoryLog>('inventory_logs', 'created_at', startIso),
-          paginateRangeQuery<DrawerTransaction>('drawer_transactions', 'created_at', startIso),
-          paginateRangeQuery<DueRecord>('due_records', 'created_at', startIso),
-          paginateRangeQuery<DueRecord>('due_records', 'updated_at', startIso),
-        ]);
-
-        fetchedLogRangeStartRef.current = startIso;
-
-        if (fetchedLogs.length > 0) {
-          setLogs(prev =>
-            mergeUniqueById(prev, fetchedLogs)
-              .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-              .slice(0, 2500)
-          );
-        }
-        if (fetchedDrawer.length > 0) {
-          setDrawerTransactions(prev =>
-            mergeUniqueById(prev, fetchedDrawer)
-              .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-              .slice(0, 2500)
-          );
-        }
-        const combinedDues = mergeUniqueById(fetchedDuesCreated, fetchedDuesUpdated);
-        if (combinedDues.length > 0) {
-          setDues(prev =>
-            mergeUniqueById(prev, combinedDues)
-              .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-              .slice(0, 2500)
-          );
-        }
-      } catch (err) {
-        console.warn('Range records hydration notice:', err);
-      } finally {
-        rangeLogsFetchInFlightRef.current = null;
-      }
-    })();
-
-    rangeLogsFetchInFlightRef.current = task;
-    return task;
+  const ensureLogsLoadedForRange = async (_startIso: string): Promise<void> => {
+    // All logs are stored locally in local template mode
   };
   ensureLogsLoadedForRangeRef.current = ensureLogsLoadedForRange;
 
-  // Bounded cursor-based page load for General Customer Sales (replaces legacy 1,000-doc download)
   const ensureFullGeneralCustomerSalesLoaded = async (): Promise<void> => {
-    if (!isOwnerAdminRef.current || !hasFirebaseSession || generalSalesHydratedRef.current) return;
-    if (generalSalesHydrationPromiseRef.current) return generalSalesHydrationPromiseRef.current;
-
-    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (!browserOnline) return;
-
-    const task = (async () => {
-      try {
-        const res = await fetchGeneralCustomerSalesPage({
-          pageSize: DEFAULT_PAGE_SIZE,
-          cursor: paginationCursorsRef.current.generalSales,
-        });
-        paginationCursorsRef.current.generalSales = res.lastDoc;
-        setCollectionPagination('generalSales', { hasMore: res.hasMore });
-        generalSalesHydratedRef.current = !res.hasMore;
-        if (res.items.length > 0) {
-          setGeneralCustomerSales(prev =>
-            mergeUniqueById(prev, res.items).sort((a, b) =>
-              (b.created_at || '').localeCompare(a.created_at || '')
-            )
-          );
-        }
-      } catch (err) {
-        console.warn('Customer ledger paginated fetch notice:', err);
-      } finally {
-        generalSalesHydrationPromiseRef.current = null;
-      }
-    })();
-
-    generalSalesHydrationPromiseRef.current = task;
-    return task;
+    // All general customer sales are stored locally in local template mode
   };
 
-  // On-demand server-first paginated active pieces loader for a specific variant (keeps BarcodeTagSheet complete at any scale)
   const loadActivePiecesForVariant = async (variantId: string): Promise<StockPiece[]> => {
     const cleanId = variantId.trim();
     if (!cleanId) return [];
-    if (!hasFirebaseSession) return getActivePiecesForVariant(cleanId);
-
-    try {
-      const PAGE_LIMIT = 200;
-      const MAX_PAGES = 10;
-      const allVariantPieces: StockPiece[] = [];
-      let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
-      let exhausted = false;
-      let allFromServer = true;
-
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const snap: QuerySnapshot<DocumentData> = await getDocsServerFirst(
-          query(
-            collection(db, 'stock_pieces'),
-            where('variant_id', '==', cleanId),
-            ...(cursor ? [startAfter(cursor)] : []),
-            limit(PAGE_LIMIT)
-          )
-        );
-        if (snap.metadata.fromCache) {
-          allFromServer = false;
-        }
-        snap.docs.forEach(d => {
-          const piece = d.data() as StockPiece;
-          if (piece?.uid) allVariantPieces.push(piece);
-        });
-        if (snap.docs.length < PAGE_LIMIT) {
-          exhausted = true;
-          break;
-        }
-        cursor = snap.docs[snap.docs.length - 1];
-      }
-
-      const nonActivePieces = allVariantPieces.filter(p => p.status !== 'IN_STOCK');
-      if (nonActivePieces.length > 0) {
-        rememberNonActivePieces(nonActivePieces);
-      }
-      const activePieces = allVariantPieces.filter(p => p.status === 'IN_STOCK');
-      if (activePieces.length > 0) {
-        activePieces.forEach(p => {
-          if (p.uid) usedPieceUidsRef.current.add(p.uid.trim().toUpperCase());
-        });
-        persistUsedUidsLocally();
-      }
-
-      const pendingPieceIds = getPendingOutboxIdsForCollection('stock_pieces');
-      const freshLocalMinted = getFreshLocalMintedPiecesForVariant(cleanId);
-      const freshLocalUids = new Set(freshLocalMinted.map(p => p.uid.toUpperCase()));
-      const nonActiveUids = new Set(nonActivePieces.map(p => p.uid.toUpperCase()));
-      const isAuthoritativeVariantList = allFromServer && exhausted;
-
-      setStockPieces(prev => {
-        const byUid = new Map<string, StockPiece>();
-        prev.forEach(p => {
-          if (!p?.uid) return;
-          const uidUpper = p.uid.toUpperCase();
-          if (p.variant_id === cleanId) {
-            if (pendingPieceIds.has(p.uid) || freshLocalUids.has(uidUpper)) {
-              byUid.set(p.uid, p);
-            } else if (!isAuthoritativeVariantList && !nonActiveUids.has(uidUpper)) {
-              byUid.set(p.uid, p);
-            }
-          } else {
-            byUid.set(p.uid, p);
-          }
-        });
-        freshLocalMinted.forEach(p => {
-          if (!nonActiveUids.has(p.uid.toUpperCase()) && !byUid.has(p.uid)) {
-            byUid.set(p.uid, p);
-          }
-        });
-        activePieces.forEach(p => {
-          if (!pendingPieceIds.has(p.uid)) {
-            byUid.set(p.uid, p);
-          }
-        });
-        return Array.from(byUid.values());
-      });
-
-      const mergedActive = new Map<string, StockPiece>();
-      activePieces.forEach(p => mergedActive.set(p.uid.toUpperCase(), p));
-      freshLocalMinted.forEach(p => {
-        const uidUpper = p.uid.toUpperCase();
-        if (!nonActiveUids.has(uidUpper) && !mergedActive.has(uidUpper)) {
-          mergedActive.set(uidUpper, p);
-        }
-      });
-      return Array.from(mergedActive.values()).sort((a, b) => b.created_at.localeCompare(a.created_at));
-    } catch {
-      return getActivePiecesForVariant(cleanId);
-    }
+    return getActivePiecesForVariant(cleanId);
   };
 
   // ==========================================
@@ -6727,32 +4198,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const loadMoreLogs = async (): Promise<number> => {
-    if (!hasFirebaseSession || pagination.logs.isLoadingMore || !pagination.logs.hasMore) return 0;
-    setCollectionPagination('logs', { isLoadingMore: true });
-    try {
-      const cursor = paginationCursorsRef.current.logs;
-      const snap = await getDocsServerFirst(
-        query(
-          collection(db, 'inventory_logs'),
-          orderBy('created_at', 'desc'),
-          ...(cursor ? [startAfter(cursor)] : []),
-          limit(DEFAULT_PAGE_SIZE)
-        )
-      );
-      const nextLogs = snap.docs.map(d => ({ ...(d.data() as InventoryLog), id: d.id }));
-      paginationCursorsRef.current.logs = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
-      setCollectionPagination('logs', {
-        hasMore: snap.docs.length === DEFAULT_PAGE_SIZE,
-        isLoadingMore: false,
-      });
-      if (nextLogs.length > 0) {
-        setLogs(prev => mergeUniqueById(prev, nextLogs));
-      }
-      return nextLogs.length;
-    } catch {
-      setCollectionPagination('logs', { isLoadingMore: false });
-      return 0;
-    }
+    return 0;
   };
 
   const loadMoreDues = async (): Promise<number> => {
@@ -7251,26 +4697,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             },
           }))
         );
-      } else if (hasFirebaseSession && !isOwnerAdmin) {
-        // Staff sessions fetch linked doc on-demand (bounded limit(20))
-        getDocsServerFirst(query(collection(db, 'general_customer_sales'), where('receipt_number', '==', targetReceiptNorm), limit(SEARCH_QUERY_LIMIT)))
-          .then(snap => {
-            if (snap.empty) return;
-            dispatchFirestoreMixedOps(
-              snap.docs.map(d => ({
-                kind: 'update' as const,
-                col: 'general_customer_sales',
-                id: d.id,
-                data: {
-                  total_bill_bdt: updatedDue.total_bill_bdt,
-                  paid_amount_bdt: newPaidAmount,
-                  due_amount_bdt: newDueAmount,
-                  updated_at: nowIso,
-                },
-              }))
-            );
-          })
-          .catch(() => {});
       }
     }
 
@@ -8164,19 +5590,6 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return { success: false, deletedDocs: 0, error: 'Owner authorization required.' };
     }
     try {
-      let deletedDocs = 0;
-      if (hasFirebaseSession) {
-        deletedDocs = await wipeAllStoreCollectionsInFirestore();
-        try {
-          await setDoc(doc(db, 'settings', FRESH_WIPE_FIRESTORE_SENTINEL_ID), {
-            cleared_at: new Date().toISOString(),
-            status: 'DONE',
-            deleted_count: deletedDocs,
-          });
-        } catch (err) {
-          console.warn('Failed updating fresh-wipe sentinel doc:', err);
-        }
-      }
       resetInMemoryStoreState({ keepOutbox: false });
       try {
         if (typeof window !== 'undefined' && window.localStorage) {
@@ -8184,7 +5597,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           localStorage.setItem(STORAGE_KEY_FRESH_WIPE_DB, '1');
         }
       } catch {}
-      return { success: true, deletedDocs };
+      return { success: true, deletedDocs: 0 };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to clear store data.';
       return { success: false, deletedDocs: 0, error: msg };
@@ -8194,6 +5607,22 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const resetToDefaultData = () => {
     if (!isOwnerAdmin) return;
     resetInMemoryStoreState();
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem(STORAGE_KEY_FRESH_WIPE_LOCAL);
+        localStorage.removeItem(STORAGE_KEY_FRESH_WIPE_DB);
+      }
+    } catch {}
+    setCategories(INITIAL_CATEGORIES);
+    setProducts(INITIAL_PRODUCTS);
+    setVariants(INITIAL_VARIANTS);
+    setLogs(INITIAL_LOGS);
+    setDues(INITIAL_DUES);
+    setDrawerTransactions(INITIAL_DRAWER_TRANSACTIONS);
+    setSpecialCustomers(INITIAL_SPECIAL_CUSTOMERS);
+    setGeneralCustomerSales(INITIAL_GENERAL_CUSTOMER_SALES);
+    setDefectedItems(INITIAL_DEFECTED_ITEMS);
+    hasHydratedStoreRef.current = true;
   };
 
   const importDataJson = (jsonString: string): boolean => {

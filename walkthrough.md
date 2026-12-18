@@ -6,7 +6,7 @@
 ### Issues Resolved
 | Area | File | Line | What Was Happening | Impact | Status | How It Was Fixed |
 |---|---|---|---|---|---|---|
-| Staff Session Forgery & Verified Email Bypass | `src/context/AuthContext.tsx` | 319 | `localStorage` caches (`arshod_staff_session_v2`, `arshod_owner_verified_emails_v1`) could restore a role session or bypass email verification checks without matching active Firebase authentication. | High | Fixed | Removed owner verified-email caching, required active Firebase `onAuthStateChanged` session plus matching `uid` for Staff restoration, and enforced `user.emailVerified === true` for Store Owner access. |
+| Staff Session Forgery & Verified Email Bypass | `src/context/AuthContext.tsx` | 319 | `localStorage` caches (`store_pos_staff_session_v2`, `store_pos_owner_verified_emails_v1`) could restore a role session or bypass email verification checks without matching active Firebase authentication. | High | Fixed | Removed owner verified-email caching, required active Firebase `onAuthStateChanged` session plus matching `uid` for Staff restoration, and enforced `user.emailVerified === true` for Store Owner access. |
 | Weak Staff PIN Hash | `src/utils/securityGuards.ts` | 152 | Staff PIN metadata used a single lightweight custom hash without per-salt key stretching. | High | Fixed | Upgraded PIN hashing to Web Crypto `PBKDF2-SHA256` (`100,000` iterations with a random 16-byte salt) while preserving seamless backward verification of existing `pinh_` records. |
 | Missing Server-Side Verified Email & Category RBAC | `firestore.rules` | 28 | Firestore rules checked owner email claim without enforcing `email_verified == true` and allowed counter staff to delete categories and submit unconstrained fields. | High | Fixed | Required `request.auth.token.email_verified == true` on owner and hidden admin checks, restricted `categories` deletion strictly to verified owners, added `hasAll`/`hasOnly` field allowlists, and enforced due balance invariants. |
 | Client Category Delete Exposure | `src/context/InventoryContext.tsx` | 4099 | `deleteCategory` could be invoked from non-owner sessions and the delete button remained visible in the sub-category modal. | Medium | Fixed | Restricted `deleteCategory` strictly to verified Store Owners in both `InventoryContext.tsx` and the `MatrixCreator.tsx` modal UI. |
@@ -22,7 +22,7 @@
 | Area | File | How It's Protected |
 |---|---|---|
 | Owner Email & Password Sign-In | `src/components/LoginScreen.tsx` | Restricts Store Owner login to allowlisted Email/Password accounts, gated strictly on Firebase `emailVerified === true` and server-side owner allowlist checks. |
-| Firestore Rule Enforcement | `firestore.rules` | Enforces verified email claims, PBKDF2 PIN hash format checks, due payment sum bounds (`paid + due <= total`), and closed document field allowlists on `arshod-inventory`. |
+| Firestore Rule Enforcement | `firestore.rules` | Enforces verified email claims, PBKDF2 PIN hash format checks, due payment sum bounds (`paid + due <= total`), and closed document field allowlists on `store-inventory`. |
 | Backup & File Import Validation | `src/utils/importValidation.ts` | Enforces 5 MB maximum upload size, blocks prototype pollution, validates document IDs, and normalizes all entity arrays through strict allowlists before state or cloud writes. |
 | HTML & Spreadsheet Export Safety | `src/utils/exportTagSheetHtml.ts` | Neutralizes dangerous DOM tags/event handlers in printable barcode tag sheets and escapes spreadsheet formula triggers in Google Sheets syncs. |
 
@@ -37,7 +37,7 @@
 | Issue Type | Client Session Trust / Missing Active Auth Check |
 | Impact | High |
 | Affected File | `src/context/AuthContext.tsx:319` |
-| Test Scenario | Inject `{"role":"staff","timestamp":<now>,"staffName":"Admin"}` into `localStorage['arshod_staff_session_v2']` while signed out (`auth.currentUser === null`). |
+| Test Scenario | Inject `{"role":"staff","timestamp":<now>,"staffName":"Admin"}` into `localStorage['store_pos_staff_session_v2']` while signed out (`auth.currentUser === null`). |
 
 #### How It Was Fixed
 Session hydration on reload now runs inside Firebase `onAuthStateChanged` and verifies both an active authenticated Firebase session and a matching `uid` before restoring Shop Floor Staff mode.
@@ -45,7 +45,7 @@ Session hydration on reload now runs inside Firebase `onAuthStateChanged` and ve
 #### Step-by-Step Trace
 | Step | What Happens in the Code | Outcome |
 |---|---|---|
-| 1 | Browser boots and reads storage in `AuthContext` | Spoofed `arshod_staff_session_v2` entry detected |
+| 1 | Browser boots and reads storage in `AuthContext` | Spoofed `store_pos_staff_session_v2` entry detected |
 | 2 | `onAuthStateChanged` evaluates `user === null` (`src/context/AuthContext.tsx:266`) | Rejects unauthenticated session restoration and keeps login screen active |
 | 3 | Signing out calls `purgeSensitiveLocalCaches()` (`src/context/AuthContext.tsx:819`) | Sensitive local storage keys cleared immediately |
 

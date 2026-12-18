@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download, Smartphone, Share, PlusSquare, X } from 'lucide-react';
 import { usePWAInstall } from '../utils/usePWAInstall';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -15,6 +16,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const { language } = useLanguage();
+  const { branding } = useBranding();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   // Automatically hide once running in standalone installed PWA mode
@@ -43,7 +45,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         type="button"
         onClick={install}
         className={`w-full px-2.5 py-2 rounded-xs border border-[#D4AF37]/50 bg-[#2C241E] hover:bg-[#43372E] text-[#FAF8F5] flex items-center justify-between gap-2 shadow-2xs transition-all cursor-pointer group ${className}`}
-        title={language === 'bn' ? 'ডিভাইসে অ্যাপ ইনস্টল করুন' : 'Install Arshod App on this device'}
+        title={language === 'bn' ? 'ডিভাইসে অ্যাপ ইনস্টল করুন' : `Install ${branding.storeName} on this device`}
         aria-label={language === 'bn' ? 'অ্যাপ ইনস্টল করুন' : 'Install App'}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -83,7 +85,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   {language === 'bn' ? 'আইফোন / আইপ্যাডে ইনস্টল করুন' : 'Install on iPhone / iPad'}
                 </h3>
                 <p className="text-[10.5px] text-[#8C7A6B]">
-                  {language === 'bn' ? 'হোম স্ক্রিনে আরশাদ অ্যাপ যুক্ত করুন' : 'Add Arshod Cloth Store to Home Screen'}
+                  {language === 'bn'
+                    ? `হোম স্ক্রিনে ${branding.storeName} যুক্ত করুন`
+                    : `Add ${branding.storeName} to Home Screen`}
                 </p>
               </div>
             </div>

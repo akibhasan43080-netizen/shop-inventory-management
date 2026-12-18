@@ -1,3 +1,4 @@
+import { getActiveBranding } from '../config/branding';
 import { escapeHtml } from './exportHtmlReport';
 import {
   formatMoney,
@@ -15,7 +16,7 @@ import {
 
 export type ReceiptPaperMode = '80mm' | '58mm' | 'A4';
 
-const RECEIPT_PAPER_STORAGE_KEY = 'arshod_receipt_paper_size_v1';
+const RECEIPT_PAPER_STORAGE_KEY = 'store_pos_receipt_paper_size_v1';
 
 export function getSavedReceiptPaperMode(): ReceiptPaperMode {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
@@ -318,7 +319,8 @@ export function downloadReceiptHtml(
 ): string {
   const html = buildReceiptHtmlDocument(receipt, paperMode, language);
   const safeBill = receipt.uniqueBillRecordNo.replace(/[^A-Za-z0-9_-]/g, '');
-  const filename = `arshod-receipt-${safeBill || 'memo'}-${paperMode}.html`;
+  const brandSlug = getActiveBranding('en').slug;
+  const filename = `${brandSlug}-receipt-${safeBill || 'memo'}-${paperMode}.html`;
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

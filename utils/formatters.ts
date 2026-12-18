@@ -1,5 +1,5 @@
 /**
- * Currency, date, and text formatters for Arshod Clothing
+ * Currency, date, and text formatters
  */
 
 export function formatBDT(amount: number): string {

@@ -6,6 +6,7 @@
  */
 
 import { toBanglaDigits } from '../i18n/translations';
+import { getBrandSlug } from '../config/branding';
 import { escapeHtml, ReportLanguage } from './exportHtmlReport';
 
 export type TagSheetFormat = 'HANGTAG' | 'COMPACT_STICKER';
@@ -96,7 +97,8 @@ export function buildTagSheetHtmlDocument(options: TagSheetHtmlOptions): string 
   const isLabelRoll = printerOutputMode === 'LABEL_ROLL';
   const localizedCount = isBn ? toBanglaDigits(tagCount) : String(tagCount);
   const dateStamp = formatDateStamp(generatedAt);
-  const filename = `arshod-barcode-tags-${isSticker ? 'sticker' : 'hangtag'}-${isLabelRoll ? 'roll-' : ''}${dateStamp}.html`;
+  const brandSlug = getBrandSlug(brandName);
+  const filename = `${brandSlug}-barcode-tags-${isSticker ? 'sticker' : 'hangtag'}-${isLabelRoll ? 'roll-' : ''}${dateStamp}.html`;
 
   const docTitle = isBn
     ? `বারকোড ট্যাগ শিট (${localizedCount}টি)`
@@ -650,7 +652,7 @@ export function buildTagSheetHtmlDocument(options: TagSheetHtmlOptions): string 
         <div class="toolbar-title">${escapeHtml(brandName)} — ${escapeHtml(docTitle)}</div>
         <div class="toolbar-meta">${escapeHtml(formatLabel)} · ${escapeHtml(printerModeLabel)} · ${escapeHtml(filename)}</div>
       </div>
-      <button type="button" class="btn-print" id="arshod-tags-print-btn" onclick="window.print()">
+      <button type="button" class="btn-print" id="store-tags-print-btn" onclick="window.print()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="6 9 6 2 18 2 18 9"></polyline>
           <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -677,7 +679,8 @@ export function downloadTagSheetHtml(options: TagSheetHtmlOptions): string {
   const dateStamp = formatDateStamp(generatedAt);
   const formatSlug = options.tagFormat === 'COMPACT_STICKER' ? 'sticker' : 'hangtag';
   const modeSlug = options.printerOutputMode === 'LABEL_ROLL' ? 'roll-' : '';
-  const filename = `arshod-barcode-tags-${formatSlug}-${modeSlug}${dateStamp}.html`;
+  const brandSlug = getBrandSlug(options.brandName);
+  const filename = `${brandSlug}-barcode-tags-${formatSlug}-${modeSlug}${dateStamp}.html`;
 
   const html = buildTagSheetHtmlDocument({ ...options, generatedAt });
   const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });

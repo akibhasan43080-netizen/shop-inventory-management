@@ -351,33 +351,33 @@ test('runWithOfflineOutboxLock executes task cleanly and returns result', async 
 
 test('applyStoreCacheEpochCleanup clears stale store keys once per epoch and preserves offline outbox', () => {
   const storage = createMemoryStorage();
-  storage.setItem('arshod_products_v2', '[{"id":"stale"}]');
-  storage.setItem('arshod_variants_v2', '[{"id":"stale-v"}]');
+  storage.setItem('store_pos_products_v2', '[{"id":"stale"}]');
+  storage.setItem('store_pos_variants_v2', '[{"id":"stale-v"}]');
   storage.setItem(OFFLINE_OUTBOX_STORAGE_KEY, '[{"opId":"keep-me"}]');
 
   const ranFirst = applyStoreCacheEpochCleanup({
     storage,
-    keysToClear: ['arshod_products_v2', 'arshod_variants_v2', OFFLINE_OUTBOX_STORAGE_KEY],
+    keysToClear: ['store_pos_products_v2', 'store_pos_variants_v2', OFFLINE_OUTBOX_STORAGE_KEY],
   });
   assert.equal(ranFirst, true);
   assert.equal(storage.getItem(STORE_CACHE_EPOCH_KEY), '1');
-  assert.equal(storage.getItem('arshod_products_v2'), null);
-  assert.equal(storage.getItem('arshod_variants_v2'), null);
+  assert.equal(storage.getItem('store_pos_products_v2'), null);
+  assert.equal(storage.getItem('store_pos_variants_v2'), null);
   assert.equal(storage.getItem(OFFLINE_OUTBOX_STORAGE_KEY), '[{"opId":"keep-me"}]');
 
   // Re-populate after fresh sync; second run in same epoch must not wipe fresh cache
-  storage.setItem('arshod_products_v2', '[{"id":"fresh"}]');
+  storage.setItem('store_pos_products_v2', '[{"id":"fresh"}]');
   const ranSecond = applyStoreCacheEpochCleanup({
     storage,
-    keysToClear: ['arshod_products_v2', 'arshod_variants_v2'],
+    keysToClear: ['store_pos_products_v2', 'store_pos_variants_v2'],
   });
   assert.equal(ranSecond, false);
-  assert.equal(storage.getItem('arshod_products_v2'), '[{"id":"fresh"}]');
+  assert.equal(storage.getItem('store_pos_products_v2'), '[{"id":"fresh"}]');
 });
 
 test('isLegacyFirestoreIndexedDbName matches ONLY Firestore local caches and preserves Firebase Auth DB', () => {
   assert.equal(
-    isLegacyFirestoreIndexedDbName('firestore/[DEFAULT]/gen-lang-client-0378286171/arshod-inventory/main'),
+    isLegacyFirestoreIndexedDbName('firestore/[DEFAULT]/gen-lang-client-0000000000/store-inventory/main'),
     true
   );
   assert.equal(isLegacyFirestoreIndexedDbName('firestore/[DEFAULT]/project/main'), true);

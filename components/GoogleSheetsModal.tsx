@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 import { isHiddenAdminEmail } from '../utils/securityGuards';
 import { 
   FileSpreadsheet, 
@@ -38,6 +39,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({ isOpen, on
     dues
   } = useInventory();
   const { t, language } = useLanguage();
+  const { branding } = useBranding();
 
   const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -205,7 +207,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({ isOpen, on
                       Single Master Spreadsheet
                     </span>
                     <span className="text-xs font-bold text-[#1F1914] truncate block">
-                      Arshod Cloth Store — Master Store Database
+                      {branding.storeName} — Master Store Database
                     </span>
                     <div className="text-[10px] text-[#6B5E52] flex items-center gap-1.5 mt-0.5 font-mono">
                       <Clock className="w-3 h-3 text-[#8C7A6B]" />

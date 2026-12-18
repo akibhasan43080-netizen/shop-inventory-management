@@ -1,8 +1,8 @@
 import { classifyFirestoreSyncError } from './firestoreSync';
 
-export const OFFLINE_OUTBOX_STORAGE_KEY = 'arshod_offline_outbox_v1';
-export const STORE_CACHE_EPOCH_KEY = 'arshod_store_cache_epoch_v9';
-export const LEGACY_FIRESTORE_IDB_PURGE_KEY = 'arshod_legacy_firestore_idb_purged_v1';
+export const OFFLINE_OUTBOX_STORAGE_KEY = 'store_pos_offline_outbox_v1';
+export const STORE_CACHE_EPOCH_KEY = 'store_pos_cache_epoch_v9';
+export const LEGACY_FIRESTORE_IDB_PURGE_KEY = 'store_pos_legacy_firestore_idb_purged_v1';
 export const OFFLINE_OUTBOX_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 /**
@@ -325,7 +325,7 @@ export function sortOfflineOutboxOps(ops: readonly OfflineOutboxOp[]): OfflineOu
  */
 export async function runWithOfflineOutboxLock<T>(
   task: () => Promise<T>,
-  lockName = 'arshod_offline_outbox_flush_v1'
+  lockName = 'store_pos_offline_outbox_flush_v1'
 ): Promise<{ acquired: boolean; result?: T }> {
   const locks =
     typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function'

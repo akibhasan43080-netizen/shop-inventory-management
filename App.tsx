@@ -19,6 +19,8 @@ import { LoginScreen } from './components/LoginScreen';
 import { ThermalReceipt } from './components/ThermalReceipt';
 import { ActiveBillBar } from './components/ActiveBillBar';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { BrandingProvider, useBranding } from './context/BrandingContext';
+import { BrandLogo } from './components/BrandLogo';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ParentCategory } from './types/inventory';
 import { canAccessTab, AppTab } from './utils/securityGuards';
@@ -57,7 +59,7 @@ function AuthenticatedApp() {
   const [analyticsFocusSection, setAnalyticsFocusSection] = useState<'audit-trail' | null>(null);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('arshod_sidebar_collapsed_v1') === 'true';
+      return localStorage.getItem('store_pos_sidebar_collapsed_v1') === 'true';
     } catch {
       return false;
     }
@@ -175,7 +177,7 @@ function AuthenticatedApp() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('arshod_sidebar_collapsed_v1', String(isCollapsed));
+      localStorage.setItem('store_pos_sidebar_collapsed_v1', String(isCollapsed));
     } catch (err) {
       console.warn('Could not save sidebar preference:', err);
     }
@@ -199,7 +201,8 @@ function AuthenticatedApp() {
   }, [activeTab]);
 
   const { metrics, isCloudSynced, cloudSyncError, dismissCloudSyncError } = useInventory();
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
+  const { branding } = useBranding();
 
   const handleQuickRestock = (variantId: string) => {
     setAutoOpenRestockModal(true);
@@ -413,20 +416,16 @@ function AuthenticatedApp() {
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#8C7A6B]">
             <div className="flex items-center gap-2.5">
               <div className="w-10 h-6 rounded-2xs bg-white border border-[#E8E2D9] flex items-center justify-center overflow-hidden shrink-0">
-                <img
-                  src="/assets/aistudio/image_fa12c5a7.png"
-                  alt={t.brandName}
-                  className="w-full h-full object-cover object-center"
-                />
+                <BrandLogo textClassName="text-[10px]" />
               </div>
               <span className="font-serif-luxury font-bold text-[#1F1914] tracking-wider uppercase">
-                {t.brandName}
+                {branding.storeName}
               </span>
               <span>·</span>
-              <span>{t.brandTagline}</span>
+              <span>{branding.tagline}</span>
             </div>
             <div>
-              <span>{t.brandLocation}</span>
+              <span>{branding.locationWithCurrency}</span>
             </div>
           </div>
         </footer>
@@ -438,18 +437,14 @@ function AuthenticatedApp() {
 
 function MainApp() {
   const { role, loading: authLoading } = useAuth();
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
 
   // 1. Brief initial auth check ONLY when browser has a likely returning session hint
   if (authLoading) {
     return (
       <div className="min-h-screen w-full bg-[#FAF8F5] text-[#1F1914] flex flex-col items-center justify-center p-6">
-        <div className="w-32 h-14 rounded-sm bg-white border border-[#E8E2D9] flex items-center justify-center mb-3 shadow-xs overflow-hidden">
-          <img
-            src="/assets/aistudio/image_fa12c5a7.png"
-            alt={t.brandName}
-            className="w-full h-full object-cover object-center"
-          />
+        <div className="w-16 h-14 rounded-sm bg-white border border-[#E8E2D9] flex items-center justify-center mb-3 shadow-xs overflow-hidden">
+          <BrandLogo textClassName="text-lg" />
         </div>
         <div className="flex items-center gap-2 text-xs font-medium text-[#8C7A6B]">
           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2C241E]" />
@@ -476,9 +471,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <LanguageProvider>
-        <AuthProvider>
-          <MainApp />
-        </AuthProvider>
+        <BrandingProvider>
+          <AuthProvider>
+            <MainApp />
+          </AuthProvider>
+        </BrandingProvider>
       </LanguageProvider>
     </ErrorBoundary>
   );

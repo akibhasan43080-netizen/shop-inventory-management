@@ -27,6 +27,8 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useInventory } from '../context/InventoryContext';
+import { useBranding } from '../context/BrandingContext';
+import { BrandLogo } from './BrandLogo';
 import { AdminSettingsModal, AdminSettingsTab } from './AdminSettingsModal';
 import { CashDrawerModal } from './CashDrawerModal';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -52,6 +54,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsCollapsed,
 }) => {
   const { language, toggleLanguage, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
   const { displayAccountLabel, signOut, isOwnerAdmin, isStaff, staffMemberName } = useAuth();
   const { dueMetrics, specialCustomers, googleSheetsStatus, isCashDrawerOpen, setIsCashDrawerOpen } = useInventory();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -209,22 +212,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               onClick={() => handleTabClick('dashboard')}
               className="flex items-center gap-2.5 text-left group focus:outline-none min-w-0"
-              title={t.brandName}
+              title={branding.storeName}
             >
-              <div className={`${collapsed ? 'w-11 h-8' : 'w-14 h-9'} rounded-xs bg-white border border-[#E8E2D9] flex items-center justify-center shrink-0 shadow-2xs overflow-hidden group-hover:border-[#C5B8A5] transition-colors`}>
-                <img
-                  src="/assets/aistudio/image_fa12c5a7.png"
-                  alt={t.brandName}
-                  className="w-full h-full object-cover object-center"
-                />
+              <div className={`${collapsed ? 'w-11 h-8' : 'w-12 h-9'} rounded-xs bg-white border border-[#E8E2D9] flex items-center justify-center shrink-0 shadow-2xs overflow-hidden group-hover:border-[#C5B8A5] transition-colors`}>
+                <BrandLogo textClassName="text-xs" />
               </div>
               {!collapsed && (
                 <div className="flex flex-col min-w-0 truncate">
                   <span className="font-serif-luxury text-sm font-bold tracking-wide text-[#1F1914] truncate group-hover:text-[#644A32] transition-colors leading-tight">
-                    {t.brandName}
+                    {branding.storeName}
                   </span>
                   <span className="text-[9.5px] uppercase tracking-widest text-[#8C7A6B] font-medium truncate">
-                    {t.sidebarTagline}
+                    {branding.sidebarTagline}
                   </span>
                 </div>
               )}
@@ -620,15 +619,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="flex items-center gap-2 text-left focus:outline-none min-w-0 cursor-pointer"
           >
             <div className="w-10 h-7 rounded-xs bg-white border border-[#E8E2D9] flex items-center justify-center shadow-2xs overflow-hidden shrink-0">
-              <img
-                src="/assets/aistudio/image_fa12c5a7.png"
-                alt={t.brandName}
-                className="w-full h-full object-cover object-center"
-              />
+              <BrandLogo textClassName="text-[11px]" />
             </div>
             <div className="min-w-0">
               <span className="font-serif-luxury text-sm font-bold tracking-tight text-[#1F1914] truncate block leading-tight">
-                {t.brandName}
+                {branding.storeName}
               </span>
               <span className={`text-[10px] font-semibold block leading-none mt-0.5 ${isOwnerAdmin ? 'text-[#92400E]' : 'text-[#15803D]'}`}>
                 {isOwnerAdmin ? t.roleAdmin : t.roleStaff}

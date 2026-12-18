@@ -423,16 +423,16 @@ test('Matrix Creator Scenario: bidirectional wholesale <-> markup <-> retail & u
     'GBD',
     ['Black'],
     ['L'],
-    ['ARSHOD-GBD-BLK-L'],
-    'ARSHOD',
+    ['STORE-GBD-BLK-L'],
+    'STORE',
     ['GBD']
   );
   assert.notEqual(codeForDifferentSubCat, 'GBD');
   assert.equal(codeForDifferentSubCat, 'GBD2');
 
   const sku = generateSKU(codeForDifferentSubCat, 'Black', 'XL');
-  assert.equal(sku, 'ARSHOD-GBD2-BLK-XL');
-  assert.deepEqual(ensureUniqueSKUs(['ARSHOD-GBD-BLK-L'], ['ARSHOD-GBD-BLK-L']), ['ARSHOD-GBD-BLK-L-2']);
+  assert.equal(sku, 'STORE-GBD2-BLK-XL');
+  assert.deepEqual(ensureUniqueSKUs(['STORE-GBD-BLK-L'], ['STORE-GBD-BLK-L']), ['STORE-GBD-BLK-L-2']);
 });
 
 // ---------------------------------------------------------------------------

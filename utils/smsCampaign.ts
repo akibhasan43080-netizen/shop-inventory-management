@@ -4,6 +4,7 @@ import {
   SpecialCustomer,
 } from '../types/inventory';
 import { banglaToEnglishDigits } from './banglaInput';
+import { getActiveBranding } from '../config/branding';
 import {
   computeSpecialCustomerLedger,
   normalizePhoneDigits,
@@ -390,27 +391,27 @@ export const SMS_TEMPLATE_PRESETS: SmsTemplatePreset[] = [
     labelEn: 'Due Reminder',
     labelBn: 'বকেয়া তাগাদা',
     bodyEn:
-      'Assalamu Alaikum {name}, gentle reminder from Arshod Cloth Store regarding your pending balance of BDT {due}. Thank you for shopping with us.',
+      'Assalamu Alaikum {name}, gentle reminder from {storeName} regarding your pending balance of BDT {due}. Thank you for shopping with us.',
     bodyBn:
-      'আসসালামু আলাইকুম {name}, আরশোদ ক্লথ স্টোর থেকে আপনার বকেয়া {due} টাকা পরিশোধের জন্য বিনীত অনুরোধ জানানো হচ্ছে। আমাদের সাথে থাকার জন্য ধন্যবাদ।',
+      'আসসালামু আলাইকুম {name}, {storeName} থেকে আপনার বকেয়া {due} টাকা পরিশোধের জন্য বিনীত অনুরোধ জানানো হচ্ছে। আমাদের সাথে থাকার জন্য ধন্যবাদ।',
   },
   {
     id: 'eid_campaign',
     labelEn: 'Eid Collection',
     labelBn: 'ঈদ কালেকশন',
     bodyEn:
-      'Eid Mubarak {name}! Discover our new Festive Panjabi, Jamdani Sharee & Kurti collection at Arshod Cloth Store. Visit our showroom today for special patron offers.',
+      'Eid Mubarak {name}! Discover our new Festive Panjabi, Jamdani Sharee & Kurti collection at {storeName}. Visit our showroom today for special patron offers.',
     bodyBn:
-      'ঈদ মোবারক {name}! আরশোদ ক্লথ স্টোরের নতুন ঈদ কালেকশনে এসেছে এক্সক্লুসিভ পাঞ্জাবি, ঢাকাই মসলিন ও কুর্তি। বিশেষ অফারের জন্য আজই শোরুমে আসুন।',
+      'ঈদ মোবারক {name}! {storeName}-এর নতুন ঈদ কালেকশনে এসেছে এক্সক্লুসিভ পাঞ্জাবি, ঢাকাই মসলিন ও কুর্তি। বিশেষ অফারের জন্য আজই শোরুমে আসুন।',
   },
   {
     id: 'ramadan_campaign',
     labelEn: 'Ramadan Offer',
     labelBn: 'রমজান অফার',
     bodyEn:
-      'Ramadan Mubarak {name}! Prepare early for Eid with Arshod Cloth Store. Enjoy exclusive early-bird festive arrivals at our showroom.',
+      'Ramadan Mubarak {name}! Prepare early for Eid with {storeName}. Enjoy exclusive early-bird festive arrivals at our showroom.',
     bodyBn:
-      'রমজানুল মোবারক {name}! আরশোদ ক্লথ স্টোরে রমজান উপলক্ষে শুরু হয়েছে আগাম ঈদ শপিং উৎসব। নতুন ডিজাইন দেখতে আমাদের শোরুমে আমন্ত্রণ রইল।',
+      'রমজানুল মোবারক {name}! {storeName}-এ রমজান উপলক্ষে শুরু হয়েছে আগাম ঈদ শপিং উৎসব। নতুন ডিজাইন দেখতে আমাদের শোরুমে আমন্ত্রণ রইল।',
   },
 ];
 
@@ -426,7 +427,11 @@ export function formatSmsPresetText(params: {
   const preset = SMS_TEMPLATE_PRESETS.find(p => p.id === params.presetId);
   if (!preset) return '';
 
-  const template = params.language === 'bn' ? preset.bodyBn : preset.bodyEn;
+  const storeName = getActiveBranding(params.language).storeName;
+  const template = (params.language === 'bn' ? preset.bodyBn : preset.bodyEn).replace(
+    /\{storeName\}/g,
+    storeName
+  );
   const single = params.singleRecipient;
 
   if (single) {
@@ -440,8 +445,8 @@ export function formatSmsPresetText(params: {
   // Multi-recipient clean fallback without unresolved placeholders
   if (params.presetId === 'due_reminder') {
     return params.language === 'bn'
-      ? 'আসসালামু আলাইকুম, আরশোদ ক্লথ স্টোর থেকে আপনার বকেয়া টাকা সুবিধামতো পরিশোধ করার জন্য বিনীত অনুরোধ জানানো হচ্ছে। ধন্যবাদ।'
-      : 'Assalamu Alaikum, gentle reminder from Arshod Cloth Store regarding your pending balance. Thank you for shopping with us.';
+      ? `আসসালামু আলাইকুম, ${storeName} থেকে আপনার বকেয়া টাকা সুবিধামতো পরিশোধ করার জন্য বিনীত অনুরোধ জানানো হচ্ছে। ধন্যবাদ।`
+      : `Assalamu Alaikum, gentle reminder from ${storeName} regarding your pending balance. Thank you for shopping with us.`;
   }
 
   return template.replace(/\s*\{name\}/g, '').replace(/\s*\{due\}/g, '');

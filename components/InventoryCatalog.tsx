@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useInventory } from '../context/InventoryContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useBranding } from '../context/BrandingContext';
 import { useDebounce, SEARCH_DEBOUNCE_MS } from '../hooks/useDebounce';
 import { toBanglaDigits } from '../i18n/translations';
 import { formatBDT, formatDateTime } from '../utils/formatters';
@@ -87,6 +88,7 @@ export const InventoryCatalog: React.FC<InventoryCatalogProps> = ({
 }) => {
   const { products, variants, categories, updateVariantStock, completePosSale, processProductReturn, processProductExchange, updateVariant, updateProduct, deleteVariant, defectedItems, deleteDefectedItem, posCart, addToPosCart, saveRetainedReceipt, pagination, serverStats, loadMoreVariants, loadMoreDefectedItems, searchCatalogFirestore } = useInventory();
   const { language, t, formatNumber } = useLanguage();
+  const { branding } = useBranding();
   const { isOwnerAdmin, isStaff, staffMemberName } = useAuth();
 
   const cartQtyByVariant = useMemo(() => {
@@ -399,7 +401,7 @@ export const InventoryCatalog: React.FC<InventoryCatalogProps> = ({
     ]);
 
     downloadHtmlReport({
-      filenamePrefix: 'arshod-stock-catalog',
+      filenamePrefix: `${branding.slug}-stock-catalog`,
       title: isBn ? 'স্টক ক্যাটালগ রিপোর্ট' : 'Boutique Stock Catalog Report',
       subtitle: isBn
         ? 'বর্তমান ফিল্টার অনুযায়ী মজুত পোশাকের ভ্যারিয়েন্ট, সাইজ, রঙ ও মূল্যায়ন তালিকা।'

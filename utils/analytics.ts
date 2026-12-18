@@ -1,5 +1,5 @@
 /**
- * Pure Analytics & Business Intelligence Engine for Arshod Clothing Boutique
+ * Pure Analytics & Business Intelligence Engine
  * Computes rolling 30-day sales velocity, revenue trends, top/slow-moving styles,
  * stockout risk forecasts, and structured CSV/JSON export files.
  */

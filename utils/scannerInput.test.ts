@@ -10,7 +10,7 @@ import {
 import { buildBarcodeSvgCacheKey } from './barcodeSvgCache';
 
 test('normalizeScannedBarcode strips control chars, zero-width chars, AIM prefix, and Bangla digits', () => {
-  assert.equal(normalizeScannedBarcode(' \x02arshod-১২৩৪\r\n '), 'ARSHOD-1234');
+  assert.equal(normalizeScannedBarcode(' \x02store-১২৩৪\r\n '), 'STORE-1234');
   assert.equal(normalizeScannedBarcode('\uFEFF\u200Bu-8842ab\u200C'), 'U-8842AB');
   assert.equal(normalizeScannedBarcode(']C1PC-884210'), 'PC-884210');
   assert.equal(normalizeScannedBarcode(']E08941100512345'), '8941100512345');
